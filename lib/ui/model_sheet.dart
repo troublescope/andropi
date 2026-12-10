@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -7,7 +9,6 @@ import 'settings_screen.dart';
 import 'theme.dart';
 
 Future<void> showModelSheet(BuildContext context, AgentController agent) {
-  agent.refreshProviders();
   return showModalBottomSheet(
     context: context,
     isScrollControlled: true,
@@ -26,6 +27,40 @@ class _ModelSheet extends StatefulWidget {
 
 class _ModelSheetState extends State<_ModelSheet> {
   String query = '';
+  bool _loadingModels = false;
+  String? _refreshMessage;
+
+  bool get _openRouterConnected => widget.agent.providers.any((p) => p.id == 'openrouter' && p.configured);
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_refreshModels());
+  }
+
+  Future<void> _refreshModels({bool force = false}) async {
+    if (_loadingModels) return;
+    setState(() {
+      _loadingModels = true;
+      _refreshMessage = null;
+    });
+    final agent = widget.agent;
+    try {
+      if (_openRouterConnected) {
+        await agent.refreshOpenRouterModels(force: force);
+        if (force && mounted) {
+          final count = agent.models.where((m) => m.provider == 'openrouter').length;
+          setState(() => _refreshMessage = '$count OpenRouter models available.');
+        }
+      } else {
+        await agent.refreshProviders();
+      }
+    } catch (e) {
+      if (mounted) setState(() => _refreshMessage = '$e Showing the last model list.');
+    } finally {
+      if (mounted) setState(() => _loadingModels = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -56,6 +91,12 @@ class _ModelSheetState extends State<_ModelSheet> {
                 child: Row(
                   children: [
                     Expanded(child: Text('Model', style: text.titleLarge)),
+                    if (_openRouterConnected)
+                      IconButton(
+                        tooltip: 'Refresh OpenRouter models',
+                        icon: const Icon(LucideIcons.refreshCw),
+                        onPressed: _loadingModels ? null : () => _refreshModels(force: true),
+                      ),
                     TextButton(
                       onPressed: () {
                         final nav = Navigator.of(context)..pop();
@@ -66,6 +107,12 @@ class _ModelSheetState extends State<_ModelSheet> {
                   ],
                 ),
               ),
+              if (_loadingModels) const LinearProgressIndicator(semanticsLabel: 'Refreshing model list'),
+              if (_refreshMessage case final message?)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                  child: Semantics(liveRegion: true, child: Text(message, style: text.bodySmall)),
+                ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
                 child: TextField(
@@ -82,7 +129,11 @@ class _ModelSheetState extends State<_ModelSheet> {
                         child: Padding(
                           padding: const EdgeInsets.all(32),
                           child: Text(
-                            'No models yet. Connect a provider to see its models here.',
+                            _loadingModels
+                                ? 'Refreshing models…'
+                                : _openRouterConnected
+                                ? 'No OpenRouter models available. Try refreshing or check your key.'
+                                : 'No models yet. Connect a provider to see its models here.',
                             style: text.bodyMedium?.copyWith(color: p.muted),
                             textAlign: TextAlign.center,
                           ),
@@ -126,8 +177,13 @@ class _ModelTile extends StatelessWidget {
     ].join('  ·  ');
     return ListTile(
       onTap: () async {
+        final messenger = ScaffoldMessenger.of(context);
         Navigator.of(context).pop();
-        await agent.setModel(model);
+        try {
+          await agent.setModel(model);
+        } catch (e) {
+          if (messenger.mounted) messenger.showSnackBar(SnackBar(content: Text('$e')));
+        }
       },
       title: Text(model.name, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: details.isEmpty ? null : Text(details),

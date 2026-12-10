@@ -65,6 +65,14 @@ Provide an API key if the server requires one, then tap **Fetch models from the 
 manually (one per line). Save the endpoint and select one of its models from the chat's model picker.
 Use HTTPS when connecting to an endpoint that requires a key.
 
+## OpenRouter models
+
+Connect the built-in **OpenRouter** provider and open the chat's model picker to refresh its catalog.
+The refresh button next to **Providers** checks immediately; if the network is unavailable, the last list
+stays usable. Pi gets an updated catalog from pi.dev and uses OpenRouter's account-specific model list
+when available. This is separate from updating the Pi engine. **Fetch models from the server** for a
+custom endpoint lists the model IDs returned by that endpoint.
+
 ## Firecrawl for web fetch
 
 In **Settings → Web & DNS → Web fetch**, save a [Firecrawl API key](https://www.firecrawl.dev/app/api-keys).
@@ -137,8 +145,14 @@ secrets `ANDROPI_KEYSTORE_BASE64` (a base64-encoded PKCS#12 keystore with alias 
 Keep a protected backup of the same signing key. To update on Android, install the new universal APK over the
 previous one **without uninstalling**. It must have the same application ID and signer and a newer Android
 version code (the number after `+` in `pubspec.yaml`). An APK from this fork cannot update an upstream or Play
-installation signed with a different key. The workflow delivers an Actions artifact, not an auto-update or a
-publication to GitHub Releases or Google Play.
+installation signed with a different key. By default the workflow delivers an Actions artifact; it does not
+publish a release or update a device automatically.
+
+### Publish from GitHub Actions
+
+After CI passes on `main`, run `gh workflow run android-apk.yml --ref main -f publish=true`. A separate job
+publishes the verified APK and checksums to GitHub Releases using the version name from the APK (`vX.Y.Z`).
+The publishing job does not receive the signing key. This does not publish to Google Play.
 
 ### Updating the embedded Pi
 

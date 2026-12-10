@@ -2,6 +2,11 @@ name: Signed Android APK
 
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the signed APK to GitHub Releases
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -19,6 +24,9 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    outputs:
+      tag: ${{ steps.apk.outputs.tag }}
+      version_code: ${{ steps.apk.outputs.version_code }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -56,6 +64,7 @@ jobs:
           npm ci
           node build.mjs
       - name: Build and check the unsigned release APK
+        id: apk
         env:
           ORG_GRADLE_PROJECT_andropiUnsignedRelease: 'true'
         shell: bash
@@ -65,10 +74,18 @@ jobs:
           flutter build apk --no-pub --release --flavor full --target-platform android-arm,android-arm64,android-x64
           apk=build/app/outputs/flutter-apk/app-full-release.apk
           test -s "$apk"
-          if "$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/apksigner" verify "$apk" >/dev/null 2>&1; then
+          tools="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS"
+          if "$tools/apksigner" verify "$apk" >/dev/null 2>&1; then
             echo '::error::Expected an unsigned APK before the signing job.'
             exit 1
           fi
+          package=$("$tools/aapt" dump badging "$apk" | awk '/^package:/ {print}')
+          pattern="^package: name='com\.imtaqin\.andropi' versionCode='([1-9][0-9]*)' versionName='([0-9]+\.[0-9]+\.[0-9]+)'"
+          if [[ ! "$package" =~ $pattern ]]; then
+            echo '::error::Expected the AndroPI package and a stable app version on the APK.'
+            exit 1
+          fi
+          printf 'tag=v%s\nversion_code=%s\n' "${BASH_REMATCH[2]}" "${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
       - name: Pass the unsigned APK to the signer
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -152,3 +169,69 @@ jobs:
           if-no-files-found: error
           retention-days: 30
           compression-level: 0
+
+  publish:
+    name: Publish verified APK to GitHub Releases
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    needs: [build, sign]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Require successful CI on the APK commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          ci_run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch main \
+            --event push --commit "$GITHUB_SHA" --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          if [[ -z "$ci_run" ]]; then
+            echo '::error::Wait for CI to pass on this commit before publishing.'
+            exit 1
+          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: andropi-signed-apk
+          path: ${{ runner.temp }}/signed
+      - name: Verify release assets, then publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.build.outputs.tag }}
+          ANDROID_VERSION_CODE: ${{ needs.build.outputs.version_code }}
+        working-directory: ${{ runner.temp }}/signed
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${RELEASE_TAG:?Missing APK version}"
+          : "${ANDROID_VERSION_CODE:?Missing APK version code}"
+          tag_ref=$(git ls-remote --refs "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "refs/tags/$RELEASE_TAG")
+          if [[ -n "$tag_ref" ]]; then
+            echo '::error::This release tag already exists. Bump the app version before publishing again.'
+            exit 1
+          fi
+
+          apk=andropi-full-release.apk
+          sha256sum -c SHA256SUMS
+          apk_digest="sha256:$(sha256sum "$apk" | awk '{print $1}')"
+          sums_digest="sha256:$(sha256sum SHA256SUMS | awk '{print $1}')"
+          {
+            printf '## Android\n\n'
+            printf 'Download `andropi-full-release.apk` for Android 8.0+ (arm64-v8a, armeabi-v7a, and x86_64).\n'
+            printf 'Android version code: **%s**. Install over an earlier APK only if it has the same signing certificate.\n' "$ANDROID_VERSION_CODE"
+            printf 'Verify the download using `SHA256SUMS` (`sha256sum -c SHA256SUMS`).\n\n'
+            printf 'Built and signed in [GitHub Actions](%s/%s/actions/runs/%s).\n\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
+          } | gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --draft --title "AndroPI $RELEASE_TAG" --generate-notes --notes-file - "$apk" SHA256SUMS
+
+          release_api=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json apiUrl --jq .apiUrl)
+          gh api "$release_api" | jq -e --arg tag "$RELEASE_TAG" --arg sha "$GITHUB_SHA" \
+            --arg apk "$apk_digest" --arg checksums "$sums_digest" '
+              .draft and .tag_name == $tag and .target_commitish == $sha and (.assets | length == 2) and
+              any(.assets[]; .name == "andropi-full-release.apk" and .state == "uploaded" and .digest == $apk) and
+              any(.assets[]; .name == "SHA256SUMS" and .state == "uploaded" and .digest == $checksums)
+            '
+          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" --jq .object.sha)" == "$GITHUB_SHA" ]]

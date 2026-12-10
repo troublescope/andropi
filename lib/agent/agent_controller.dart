@@ -160,6 +160,12 @@ class AgentController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Refreshes Pi's live OpenRouter catalog before re-reading the model list.
+  Future<void> refreshOpenRouterModels({bool force = false}) async {
+    await client.call('openrouter_models_refresh', {'force': force});
+    await refreshProviders();
+  }
+
   /// The API shapes pi can speak; fetched once and reused by the edit sheet.
   Future<List<CustomApiInfo>> loadCustomApis() async {
     if (customApis.isEmpty) {

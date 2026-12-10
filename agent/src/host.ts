@@ -35,6 +35,7 @@ import { Guard } from "./guard.js";
 import { Integrations, type Log } from "./integrations.js";
 import { installLenientTools } from "./lenient.js";
 import { Mcp } from "./mcp.js";
+import { createOpenRouterCatalog } from "./openrouter_catalog.js";
 import { type RunSession, Runner } from "./runs.js";
 import { Skills } from "./skills.js";
 import { webTools } from "./web.js";
@@ -61,6 +62,7 @@ const workspace = process.env.ANDROPI_WORKSPACE ?? process.cwd();
 const stateDir = join(agentDir, "andropi");
 
 let modelRuntime: ModelRuntime;
+let openRouterCatalog: ReturnType<typeof createOpenRouterCatalog>;
 let settingsManager: SettingsManager;
 let session: AgentSession | undefined;
 let integrations: Integrations;
@@ -482,6 +484,9 @@ async function handle(cmd: Command): Promise<unknown> {
 			return providers();
 		case "models":
 			return (await modelRuntime.getAvailable(cmd.provider)).map(modelInfo);
+		case "openrouter_models_refresh":
+			await openRouterCatalog.refresh(cmd.force === true);
+			return null;
 		case "set_model": {
 			const model = modelRuntime.getModel(cmd.provider, cmd.model);
 			if (!model) throw new Error(`Unknown model ${cmd.provider}/${cmd.model}`);
@@ -494,6 +499,7 @@ async function handle(cmd: Command): Promise<unknown> {
 
 		case "login":
 			await login(cmd.provider, cmd.method ?? "api_key");
+			if (cmd.provider === "openrouter") openRouterCatalog.reset();
 			return providers();
 		case "auth_reply": {
 			const pending = pendingAuth.get(cmd.authId);
@@ -504,6 +510,7 @@ async function handle(cmd: Command): Promise<unknown> {
 		}
 		case "logout":
 			await modelRuntime.logout(cmd.provider);
+			if (cmd.provider === "openrouter") openRouterCatalog.reset();
 			return providers();
 
 		// Custom endpoints are stored in models.json; Pi handles their chat protocol.
@@ -854,6 +861,7 @@ async function main() {
 	container = new Container(process.env.ANDROPI_FILES ?? join(agentDir, "..", "..", ".."));
 	mcp = new Mcp(join(stateDir, "mcp.json"), () => send({ type: "mcp", servers: mcp.summary() }));
 	modelRuntime = await ModelRuntime.create();
+	openRouterCatalog = createOpenRouterCatalog(modelRuntime);
 	settingsManager = SettingsManager.create(workspace, agentDir);
 	// Linux container is the agent's shell by default once installed.
 	if (

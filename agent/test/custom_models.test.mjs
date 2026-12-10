@@ -148,6 +148,13 @@ test("discovery refuses redirects and non-HTTP URLs", async (t) => {
 	assert.deepEqual(requests.map(({ url }) => url), ["/models"]);
 });
 
+test("discovery keeps models beyond the first 300 in a large catalog", async (t) => {
+	const data = Array.from({ length: 474 }, (_, i) => ({ id: `gateway/model-${i}`, name: `Model ${i}` }));
+	data.push({ id: "gateway/new-model:free", name: "New model (free)" });
+	const { custom, resolveKey, root } = await fixture(t, (_req, res) => json(res, { data }));
+	assert.deepEqual(await custom.discover({ baseUrl: `${root}/api/v1` }, resolveKey), data);
+});
+
 test("models can be added by ID without discovery or a key, without changing other providers", async (t) => {
 	const { custom, runtime, root } = await fixture(t, (_req, res) => res.writeHead(404).end());
 	const other = { baseUrl: "https://api.openai.com/v1" };
