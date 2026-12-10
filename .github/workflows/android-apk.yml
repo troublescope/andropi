@@ -1,0 +1,143 @@
+name: Signed Android APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-release-apk
+  cancel-in-progress: false
+
+env:
+  ANDROID_BUILD_TOOLS: '36.0.0'
+
+jobs:
+  build:
+    name: Build unsigned APK
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: agent/package-lock.json
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: '3.47.9'
+          channel: stable
+          cache: true
+
+      - name: Install Android SDK components
+        run: sdkmanager --install 'platforms;android-36' "build-tools;$ANDROID_BUILD_TOOLS" 'ndk;28.2.13676358'
+      - name: Bundle the native runtime
+        run: |
+          python -m pip install --only-binary=:all: 'lief==0.17.6'
+          python tool/bundle_runtime.py
+      - name: Bundle the agent
+        working-directory: agent
+        run: |
+          npm ci
+          node build.mjs
+      - name: Build and check the unsigned release APK
+        env:
+          ORG_GRADLE_PROJECT_andropiUnsignedRelease: 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          flutter pub get
+          flutter build apk --no-pub --release --flavor full --target-platform android-arm,android-arm64,android-x64
+          apk=build/app/outputs/flutter-apk/app-full-release.apk
+          test -s "$apk"
+          if "$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/apksigner" verify "$apk" >/dev/null 2>&1; then
+            echo '::error::Expected an unsigned APK before the signing job.'
+            exit 1
+          fi
+      - name: Pass the unsigned APK to the signer
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: andropi-unsigned-apk
+          path: build/app/outputs/flutter-apk/app-full-release.apk
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  sign:
+    name: Sign and verify APK
+    needs: build
+    environment: android-signing
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Do not check out the repository or run build scripts on the signing runner.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install APK signing tools
+        run: sdkmanager --install "build-tools;$ANDROID_BUILD_TOOLS"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: andropi-unsigned-apk
+          path: ${{ runner.temp }}/unsigned
+      - name: Sign and verify with the release certificate
+        shell: bash
+        env:
+          ANDROPI_KEYSTORE_BASE64: ${{ secrets.ANDROPI_KEYSTORE_BASE64 }}
+          ANDROPI_KEYSTORE_PASSWORD: ${{ secrets.ANDROPI_KEYSTORE_PASSWORD }}
+          ANDROPI_SIGNER_SHA256: ${{ vars.ANDROPI_SIGNER_SHA256 }}
+        run: |
+          set -euo pipefail
+          : "${ANDROPI_KEYSTORE_BASE64:?Missing release keystore secret}"
+          : "${ANDROPI_KEYSTORE_PASSWORD:?Missing release keystore password}"
+          : "${ANDROPI_SIGNER_SHA256:?Missing expected release certificate digest}"
+          umask 077
+          signing_dir=$(mktemp -d "$RUNNER_TEMP/andropi-signing.XXXXXX")
+          trap 'rm -rf -- "$signing_dir"' EXIT
+          tools="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS"
+          signed_dir="$RUNNER_TEMP/signed"
+          signed_apk="$signed_dir/andropi-full-release.apk"
+          mkdir -p "$signed_dir"
+
+          "$tools/zipalign" -f -P 16 4 "$RUNNER_TEMP/unsigned/app-full-release.apk" "$signing_dir/aligned.apk"
+          printf '%s' "$ANDROPI_KEYSTORE_BASE64" | base64 --decode > "$signing_dir/release.p12"
+          unset ANDROPI_KEYSTORE_BASE64
+          "$tools/apksigner" sign --ks "$signing_dir/release.p12" --ks-type PKCS12 \
+            --ks-key-alias andropi-release --ks-pass env:ANDROPI_KEYSTORE_PASSWORD \
+            --key-pass env:ANDROPI_KEYSTORE_PASSWORD --v4-signing-enabled false \
+            --out "$signed_apk" "$signing_dir/aligned.apk"
+          unset ANDROPI_KEYSTORE_PASSWORD
+          rm -- "$signing_dir/release.p12"
+
+          "$tools/zipalign" -c -P 16 4 "$signed_apk"
+          digest=$("$tools/apksigner" verify --print-certs "$signed_apk" |
+            awk -F ': ' '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print $2}')
+          if [[ "$digest" != "$ANDROPI_SIGNER_SHA256" ]]; then
+            echo '::error::APK was not signed with the expected release certificate.'
+            exit 1
+          fi
+          (cd "$signed_dir" && sha256sum andropi-full-release.apk > SHA256SUMS)
+          echo 'Verified the APK signature against the release certificate.'
+      - name: Upload signed APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: andropi-signed-apk
+          path: |
+            ${{ runner.temp }}/signed/andropi-full-release.apk
+            ${{ runner.temp }}/signed/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0

@@ -6,8 +6,11 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// Release signing comes from android/key.properties (not in git). Without it, release builds fall back to the
-// debug key so contributors can still build.
+// The signed APK workflow builds without signing material, then signs on a separate runner.
+val unsignedRelease = providers.gradleProperty("andropiUnsignedRelease").orNull == "true"
+
+// Local release signing comes from android/key.properties (not in git). Without
+// it, local release builds fall back to the debug key so contributors can still build.
 val keyProperties = Properties().apply {
     val file = rootProject.file("key.properties")
     if (file.exists()) file.inputStream().use { load(it) }
@@ -71,7 +74,11 @@ android {
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            signingConfig = if (unsignedRelease) {
+                null
+            } else {
+                signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            }
         }
     }
 }

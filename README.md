@@ -109,6 +109,26 @@ GitHub Actions checks Flutter, runs agent tests, and builds the agent bundle on 
 requests. To run the checks locally with the pinned toolchain: `mise run check`, then
 `cd agent && mise x -- npm ci && mise x -- npm test`.
 
+## Signed APKs
+
+The **Signed Android APK** workflow builds a universal `full` APK for arm64, armv7 and x86_64 on `main`.
+It signs the APK on a separate runner, verifies the release certificate, and uploads the APK and `SHA256SUMS`
+as the `andropi-signed-apk` Actions artifact.
+
+```bash
+gh workflow run android-apk.yml --ref main
+gh run list --workflow android-apk.yml --branch main
+gh run download <run-id> --name andropi-signed-apk
+sha256sum -c SHA256SUMS
+```
+
+Maintainers configure an `android-signing` GitHub environment restricted to `main`. It needs the Actions
+secrets `ANDROPI_KEYSTORE_BASE64` (a base64-encoded PKCS#12 keystore with alias `andropi-release`) and
+`ANDROPI_KEYSTORE_PASSWORD` (the store and key password), plus the environment variable
+`ANDROPI_SIGNER_SHA256` (the lowercase SHA-256 digest of the signing certificate in DER format).
+Keep a protected backup of the same signing key for future updates. APKs signed with a different key
+cannot update an existing installation of this app.
+
 ## Layout
 
 | Path | What it is |
