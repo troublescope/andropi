@@ -17,7 +17,8 @@ jobs:
   build:
     name: Build unsigned APK
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    # This runner image includes the Android SDK and command-line tools.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -79,7 +80,7 @@ jobs:
     name: Sign and verify APK
     needs: build
     environment: android-signing
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       # Do not check out the repository or run build scripts on the signing runner.
