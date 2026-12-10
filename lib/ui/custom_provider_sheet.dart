@@ -5,15 +5,14 @@ import '../agent/agent_controller.dart';
 import '../agent/models.dart';
 import 'theme.dart';
 
-/// Adds or edits one endpoint from models.json: any server speaking an API pi
-/// already implements, e.g. an OpenAI-compatible one on the local network.
+/// Adds or edits an endpoint that speaks a protocol Pi implements.
 /// Resolves true once the endpoint was saved or removed.
 Future<bool?> showCustomProviderSheet(BuildContext context, AgentController agent, {CustomProviderInfo? provider}) {
   return showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (_) => Padding(
+    builder: (context) => Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: _CustomProviderSheet(agent: agent, provider: provider),
     ),
@@ -54,7 +53,7 @@ class _CustomProviderSheetState extends State<_CustomProviderSheet> {
     if (provider != null) {
       name.text = provider.name;
       baseUrl.text = provider.baseUrl;
-      models.text = provider.modelIds.join('\n');
+      models.text = _modelLines(provider.models);
     }
     widget.agent.loadCustomApis().then((list) {
       if (mounted) setState(() => apis = list);
@@ -67,6 +66,14 @@ class _CustomProviderSheetState extends State<_CustomProviderSheet> {
       c.dispose();
     }
     super.dispose();
+  }
+
+  String _modelLines(List<Map<String, dynamic>> entries) {
+    return entries.map((model) {
+      final id = model['id'] as String;
+      final label = model['name'] as String?;
+      return label == null || label.isEmpty || label == id ? id : '$id | $label';
+    }).join('\n');
   }
 
   List<Map<String, String>> _parsedModels() {
@@ -167,16 +174,13 @@ class _CustomProviderSheetState extends State<_CustomProviderSheet> {
       error = null;
     });
     try {
-      final found = await widget.agent.discoverModels(baseUrl: url, apiKey: apiKey.text.trim());
-      final lines = [
-        for (final m in found)
-          (m['name'] as String? ?? '').isEmpty || m['name'] == m['id']
-              ? '${m['id']}'
-              : '${m['id']} | ${m['name']}',
-      ];
-      if (!mounted) return;
-      setState(() => models.text = lines.join('\n'));
-      if (lines.isEmpty) setState(() => error = 'The server listed no models.');
+      final found = await widget.agent.discoverModels(
+        baseUrl: url,
+        api: api,
+        apiKey: apiKey.text.trim(),
+        providerId: widget.provider?.id,
+      );
+      if (mounted) models.text = _modelLines(found);
     } catch (e) {
       if (mounted) setState(() => error = '$e');
     } finally {
@@ -189,6 +193,8 @@ class _CustomProviderSheetState extends State<_CustomProviderSheet> {
     final p = context.palette;
     final text = Theme.of(context).textTheme;
     final editing = widget.provider != null;
+    final waiting = busy || fetching;
+    final isAnthropic = api == 'anthropic-messages';
     Widget field(
       TextEditingController c,
       String label, {
@@ -202,6 +208,7 @@ class _CustomProviderSheetState extends State<_CustomProviderSheet> {
           padding: const EdgeInsets.only(bottom: 10),
           child: TextField(
             controller: c,
+            enabled: !waiting,
             maxLines: lines,
             minLines: lines,
             keyboardType: type,
@@ -233,33 +240,34 @@ class _CustomProviderSheetState extends State<_CustomProviderSheet> {
               Text(editing ? 'Edit endpoint' : 'Add endpoint', style: text.titleLarge),
               const SizedBox(height: 4),
               Text(
-                'Any OpenAI-compatible server: Ollama, LM Studio, vLLM, a proxy or a company gateway.',
+                'Connect your own gateway or local server. Choose the API it exposes, not the model family.',
                 style: text.bodySmall,
               ),
               const SizedBox(height: 16),
-              field(name, 'Name', hint: 'Home Ollama'),
-              field(
-                baseUrl,
-                'Base URL',
-                hint: 'http://192.168.1.20:11434/v1',
-                simple: true,
-                type: TextInputType.url,
-              ),
+              field(name, 'Name', hint: 'My gateway'),
               DropdownButtonFormField<String>(
                 initialValue: apis.any((a) => a.id == api) || apis.isEmpty ? api : null,
+                isExpanded: true,
                 decoration: const InputDecoration(labelText: 'Protocol'),
                 items: [
                   for (final a in apis.isEmpty ? [CustomApiInfo({'id': api, 'label': api})] : apis)
                     DropdownMenuItem(value: a.id, child: Text(a.label, maxLines: 2, overflow: TextOverflow.ellipsis)),
                 ],
-                onChanged: apis.isEmpty ? null : (v) => setState(() => api = v ?? api),
+                onChanged: waiting || apis.isEmpty ? null : (v) => setState(() => api = v ?? api),
               ),
               const SizedBox(height: 12),
+              field(
+                baseUrl,
+                'Base URL',
+                hint: isAnthropic ? 'https://api.anthropic.com' : 'https://gateway.example.com/v1',
+                simple: true,
+                type: TextInputType.url,
+              ),
               field(
                 apiKey,
                 'API key',
                 hint: editing && widget.provider?.hasKey == true
-                    ? 'Key saved earlier — leave empty to keep it'
+                    ? 'Leave blank to keep the key for this endpoint'
                     : 'Leave empty for a server that needs none',
                 secret: true,
               ),
@@ -269,7 +277,7 @@ class _CustomProviderSheetState extends State<_CustomProviderSheet> {
               field(
                 models,
                 'Models (one per line: id or id | name)',
-                hint: 'qwen2.5-coder:7b | Qwen Coder\nllama3.1:8b',
+                hint: isAnthropic ? 'claude-model-id | Claude' : 'qwen2.5-coder:7b | Qwen Coder\nllama3.1:8b',
                 lines: 4,
                 simple: true,
                 type: TextInputType.multiline,
@@ -277,7 +285,7 @@ class _CustomProviderSheetState extends State<_CustomProviderSheet> {
               Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(
-                  onPressed: fetching ? null : _fetch,
+                  onPressed: waiting ? null : _fetch,
                   icon: fetching
                       ? const SizedBox.square(
                           dimension: 14,
@@ -316,19 +324,22 @@ class _CustomProviderSheetState extends State<_CustomProviderSheet> {
                 title: Text('Image input', style: text.titleSmall),
                 subtitle: Text('Let attachments and screenshots reach this endpoint', style: text.bodySmall),
                 value: images,
-                onChanged: (v) => setState(() => images = v),
+                onChanged: waiting ? null : (v) => setState(() => images = v),
               ),
               if (error != null) ...[
                 const SizedBox(height: 4),
                 Text(error!, style: text.bodySmall?.copyWith(color: p.danger)),
               ],
               const SizedBox(height: 14),
-              FilledButton(onPressed: busy ? null : _save, child: busy ? const _Busy() : Text(editing ? 'Save' : 'Add endpoint')),
+              FilledButton(
+                onPressed: waiting ? null : _save,
+                child: busy ? const _Busy() : Text(editing ? 'Save' : 'Add endpoint'),
+              ),
               if (editing) ...[
                 const SizedBox(height: 8),
                 TextButton(
                   style: TextButton.styleFrom(foregroundColor: p.danger),
-                  onPressed: busy ? null : _remove,
+                  onPressed: waiting ? null : _remove,
                   child: const Text('Remove endpoint'),
                 ),
               ],

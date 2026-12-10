@@ -20,10 +20,11 @@ const piVersion = JSON.parse(
 ).version;
 
 // 1. Production install of the same pi version into a clean staging dir.
+// The app launches host.mjs directly; bin links would dangle after pruning the CLI.
 rmSync(stage, { recursive: true, force: true });
 mkdirSync(stage, { recursive: true });
 writeFileSync(join(stage, "package.json"), JSON.stringify({ name: "andropi-agent", private: true, type: "module" }));
-execSync(`npm install --omit=dev --ignore-scripts --no-audit --no-fund @earendil-works/pi-coding-agent@${piVersion}`, {
+execSync(`npm install --omit=dev --ignore-scripts --no-bin-links --no-audit --no-fund @earendil-works/pi-coding-agent@${piVersion}`, {
 	cwd: stage,
 	stdio: "inherit",
 });

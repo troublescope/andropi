@@ -2,12 +2,10 @@
  * Custom endpoints: providers that pi has no built-in entry for, defined in
  * `<agentDir>/models.json`.
  *
- * pi reads that file itself and composes it over a built-in provider with the
- * same API, so an OpenAI-compatible server (Ollama, LM Studio, vLLM, a company
- * gateway, anything that speaks `/v1/chat/completions`) becomes an ordinary
- * provider: it shows up in `providers`, resolves models, and streams through
- * pi. This module owns the file (read, validate, merge, rewrite) and probing a
- * server's `/models` list; the caller reloads ModelRuntime after each change.
+ * pi reads this file and handles streaming through its built-in APIs. A custom
+ * gateway can speak OpenAI Chat Completions, Anthropic Messages, or another
+ * supported protocol. This module manages the config and model discovery;
+ * the caller refreshes ModelRuntime after changes.
  *
  * Only ids with the `custom-` prefix are managed here; anything else in
  * models.json (hand-written overrides, `modelOverrides`, ...) is left alone.
@@ -18,14 +16,15 @@ import { join } from "node:path";
 
 /** The API shapes pi implements; a custom endpoint has to speak one of them. */
 export const CUSTOM_APIS = [
-	{ id: "openai-completions", label: "OpenAI chat completions" },
-	{ id: "openai-responses", label: "OpenAI responses" },
-	{ id: "anthropic-messages", label: "Anthropic messages" },
+	{ id: "openai-completions", label: "OpenAI Chat Completions" },
+	{ id: "anthropic-messages", label: "Anthropic Messages (Claude)" },
+	{ id: "openai-responses", label: "OpenAI Responses" },
 	{ id: "google-generative-ai", label: "Google Gemini" },
 	{ id: "mistral-conversations", label: "Mistral conversations" },
 ] as const;
 
 export type CustomApi = (typeof CUSTOM_APIS)[number]["id"];
+const DEFAULT_API = "openai-completions";
 
 /** Our ids are prefixed so they never collide with pi's built-in providers. */
 const OWN_PREFIX = "custom-";
@@ -37,14 +36,17 @@ export interface CustomModel {
 	name?: string;
 }
 
-export interface CustomProviderInput {
+export interface CustomEndpointInput {
 	/** Kept on edit; generated from the name for a new provider. */
 	id?: string;
-	name: string;
 	baseUrl: string;
 	api?: string;
-	/** Empty or missing writes [NO_KEY]; the app reports `hasKey` accordingly. */
+	/** Blank keeps the key for an unchanged endpoint, or uses NO_KEY. */
 	apiKey?: string;
+}
+
+export interface CustomProviderInput extends CustomEndpointInput {
+	name: string;
 	contextWindow?: number;
 	maxTokens?: number;
 	/** The provider's models accept image input. */
@@ -66,8 +68,50 @@ type ModelJson = { id: string; name?: string; contextWindow?: number; maxTokens?
 type ProviderJson = { name?: string; baseUrl?: string; api?: string; apiKey?: string; models?: ModelJson[] };
 type ModelsJson = { providers?: Record<string, ProviderJson>; [key: string]: unknown };
 
+function parseApi(value: string = DEFAULT_API): CustomApi {
+	const api = CUSTOM_APIS.find((a) => a.id === value)?.id;
+	if (!api) throw new Error(`Unknown API type "${value}".`);
+	return api;
+}
+
+function normalizeBaseUrl(value: string, api: CustomApi): string {
+	const raw = value.trim();
+	if (!raw) throw new Error("Enter the base URL first.");
+	let url: URL;
+	try {
+		url = new URL(raw);
+	} catch {
+		throw new Error("Enter a valid base URL, e.g. https://gateway.example.com/v1.");
+	}
+	if (url.protocol !== "http:" && url.protocol !== "https:") {
+		throw new Error("The endpoint must be http:// or https://.");
+	}
+	if (url.username || url.password || url.search || url.hash) {
+		throw new Error("The base URL cannot include credentials, a query string or a fragment.");
+	}
+	let path = url.pathname.replace(/\/+$/, "");
+	// Pi's Anthropic client appends /v1/messages; the OpenAI clients append
+	// /chat/completions or /responses to the versioned base URL supplied by the user.
+	if (api === "anthropic-messages") path = path.replace(/\/v1(?:\/messages)?$/, "");
+	if (api === "openai-completions") path = path.replace(/\/chat\/completions$/, "");
+	if (api === "openai-responses") path = path.replace(/\/responses$/, "");
+	return `${url.origin}${path}`;
+}
+
+function retainedApiKey(entry: ProviderJson | undefined, api: CustomApi, baseUrl: string): string | undefined {
+	if (!entry?.apiKey || entry.apiKey === NO_KEY) return undefined;
+	if ((entry.api ?? DEFAULT_API) !== api || !entry.baseUrl || normalizeBaseUrl(entry.baseUrl, api) !== baseUrl) {
+		throw new Error("Re-enter the API key when changing the base URL or protocol.");
+	}
+	return entry.apiKey;
+}
+
 export class CustomModels {
-	constructor(private readonly agentDir: string) {}
+	private readonly agentDir: string;
+
+	constructor(agentDir: string) {
+		this.agentDir = agentDir;
+	}
 
 	get file() {
 		return join(this.agentDir, "models.json");
@@ -89,7 +133,7 @@ export class CustomModels {
 	}
 
 	private write(config: ModelsJson) {
-		writeFileSync(this.file, `${JSON.stringify(config, null, 2)}\n`, "utf8");
+		writeFileSync(this.file, `${JSON.stringify(config, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
 	}
 
 	/** Every custom provider currently configured, sorted by name. */
@@ -107,7 +151,7 @@ export class CustomModels {
 				id,
 				name: entry.name ?? id,
 				baseUrl: entry.baseUrl ?? "",
-				api: entry.api ?? "openai-completions",
+				api: entry.api ?? DEFAULT_API,
 				hasKey: !!entry.apiKey && entry.apiKey !== NO_KEY,
 				images: (entry.models ?? []).some((m) => (m.input ?? []).includes("image")),
 				models: (entry.models ?? []).map((m) => ({ id: m.id, name: m.name ?? m.id })),
@@ -120,20 +164,8 @@ export class CustomModels {
 		const name = String(input.name ?? "").trim();
 		if (!name) throw new Error("Give the endpoint a name.");
 
-		const rawUrl = String(input.baseUrl ?? "").trim();
-		let url: URL;
-		try {
-			url = new URL(rawUrl);
-		} catch {
-			throw new Error(`"${rawUrl}" is not a URL. Use the endpoint root, e.g. http://192.168.1.20:11434/v1`);
-		}
-		if (url.protocol !== "http:" && url.protocol !== "https:") {
-			throw new Error("The endpoint must be http:// or https://.");
-		}
-		const baseUrl = rawUrl.replace(/\/+$/, "");
-
-		const api = String(input.api ?? "openai-completions");
-		if (!CUSTOM_APIS.some((a) => a.id === api)) throw new Error(`Unknown API type "${api}".`);
+		const api = parseApi(input.api);
+		const baseUrl = normalizeBaseUrl(String(input.baseUrl ?? ""), api);
 
 		const seen = new Set<string>();
 		const models: ModelJson[] = [];
@@ -156,12 +188,10 @@ export class CustomModels {
 		const config = this.read();
 		// An id round-tripped from the app stays stable, so edits replace instead of stack up.
 		const id = input.id?.startsWith(OWN_PREFIX) ? input.id : this.uniqueId(name);
-		// A literal key (pi also accepts `$NAME` and `!command`); without one the
-		// provider would resolve no auth and hide its models. The app is never shown
-		// a stored key, so a blank field on an edit keeps the saved one instead of
-		// quietly downgrading a keyed endpoint to NOT_KEY.
+		// A placeholder keeps keyless models available in Pi. For edits, keep
+		// credentials only when the endpoint is unchanged.
 		const given = String(input.apiKey ?? "").trim();
-		const apiKey = given || (config.providers ?? {})[id]?.apiKey || NO_KEY;
+		const apiKey = given || retainedApiKey(config.providers?.[id], api, baseUrl) || NO_KEY;
 		const entry: ProviderJson = { name, baseUrl, api, apiKey, models };
 		config.providers = { ...(config.providers ?? {}), [id]: entry };
 		this.write(config);
@@ -203,31 +233,50 @@ export class CustomModels {
 		return id;
 	}
 
-	/** Asks the server what it has: `<baseUrl>/models`, OpenAI or Anthropic shaped. */
-	async discover(baseUrl: string, apiKey?: string): Promise<CustomModel[]> {
-		const root = String(baseUrl ?? "").trim().replace(/\/+$/, "");
-		if (!root) throw new Error("Enter the base URL first.");
-		const key = String(apiKey ?? "").trim() || NO_KEY;
+	/** Lists models with the same base URL and protocol as the chat client. */
+	async discover(input: CustomEndpointInput, resolveKey: (id: string) => Promise<string | undefined>): Promise<CustomModel[]> {
+		const api = parseApi(input.api);
+		const baseUrl = normalizeBaseUrl(input.baseUrl, api);
+		let key = input.apiKey?.trim();
+		if (!key && input.id?.startsWith(OWN_PREFIX)) {
+			const entry = this.read().providers?.[input.id];
+			if (retainedApiKey(entry, api, baseUrl)) {
+				key = await resolveKey(input.id);
+				if (!key) throw new Error("The saved API key is unavailable. Enter the key to fetch models.");
+			}
+		}
+		key ||= NO_KEY;
+		const anthropic = api === "anthropic-messages";
+		const url = `${baseUrl}${anthropic ? "/v1/models" : "/models"}`;
+		const headers: Record<string, string> = { accept: "application/json" };
+		if (anthropic) {
+			headers["x-api-key"] = key;
+			headers["anthropic-version"] = "2023-06-01";
+		} else {
+			headers.authorization = `Bearer ${key}`;
+		}
+		const signal = AbortSignal.timeout(20_000);
 		let response: Response;
 		try {
-			response = await fetch(`${root}/models`, {
-				headers: {
-					accept: "application/json",
-					authorization: `Bearer ${key}`,
-					// Anthropic-shaped gateways read this one instead.
-					"x-api-key": key,
-				},
-				signal: AbortSignal.timeout(20_000),
-			});
-		} catch (e) {
-			throw new Error(`Could not reach ${root}/models: ${(e as Error).message}`);
+			// Do not forward credentials, including x-api-key, to a redirect target.
+			response = await fetch(url, { headers, redirect: "manual", signal });
+		} catch {
+			if (signal.aborted) throw new Error("Fetching models timed out.");
+			throw new Error(`Could not reach ${url}. Check the base URL and network connection.`);
 		}
-		if (!response.ok) throw new Error(`${root}/models answered ${response.status} ${response.statusText}.`);
+		if (!response.ok) {
+			await response.body?.cancel();
+			if (response.status >= 300 && response.status < 400) {
+				throw new Error("Model discovery was redirected. Use the final base URL or enter model IDs manually.");
+			}
+			throw new Error(`Model discovery returned HTTP ${response.status}. Check the URL and key, or enter model IDs manually.`);
+		}
 		let body: any;
 		try {
 			body = await response.json();
 		} catch {
-			throw new Error(`${root}/models did not answer with JSON.`);
+			if (signal.aborted) throw new Error("Fetching models timed out.");
+			throw new Error(`${url} did not answer with JSON.`);
 		}
 		const list: any[] = Array.isArray(body?.data)
 			? body.data
@@ -237,7 +286,10 @@ export class CustomModels {
 					? body
 					: [];
 		const models = list
-			.map((m) => ({ id: String(m?.id ?? m?.name ?? "").trim(), name: String(m?.name ?? "").trim() || undefined }))
+			.map((m) => ({
+				id: String(m?.id ?? m?.name ?? "").trim(),
+				name: String(m?.display_name ?? m?.name ?? "").trim() || undefined,
+			}))
 			.filter((m) => m.id)
 			.slice(0, 300);
 		if (!models.length) throw new Error("The server answered but listed no model ids.");

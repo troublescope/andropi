@@ -38,8 +38,8 @@ class CustomProviderInfo {
   String get api => json['api'] as String? ?? 'openai-completions';
   bool get hasKey => json['hasKey'] == true;
   bool get images => json['images'] == true;
-  List<String> get modelIds =>
-      ((json['models'] as List?) ?? const []).map((m) => (m as Map)['id'] as String? ?? '').where((s) => s.isNotEmpty).toList();
+  List<Map<String, dynamic>> get models =>
+      (json['models'] as List? ?? const []).map((m) => (m as Map).cast<String, dynamic>()).toList();
 
   String get summary => hasKey ? 'API key · $baseUrl' : 'No key needed · $baseUrl';
 }

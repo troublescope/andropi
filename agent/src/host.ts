@@ -506,8 +506,7 @@ async function handle(cmd: Command): Promise<unknown> {
 			await modelRuntime.logout(cmd.provider);
 			return providers();
 
-		// Custom endpoints (custom_models.ts): OpenAI-compatible servers pi has no
-		// built-in entry for. The app writes them into models.json and pi takes over.
+		// Custom endpoints are stored in models.json; Pi handles their chat protocol.
 		case "custom_apis":
 			return CUSTOM_APIS;
 		case "custom_providers":
@@ -523,7 +522,15 @@ async function handle(cmd: Command): Promise<unknown> {
 			return { providers: customModels.list(), list: await providers() };
 		}
 		case "custom_provider_models":
-			return customModels.discover(String(cmd.baseUrl ?? ""), String(cmd.apiKey ?? ""));
+			return customModels.discover(
+				{
+					id: typeof cmd.providerId === "string" ? cmd.providerId : undefined,
+					baseUrl: String(cmd.baseUrl ?? ""),
+					api: typeof cmd.api === "string" ? cmd.api : undefined,
+					apiKey: String(cmd.apiKey ?? ""),
+				},
+				async (id) => (await modelRuntime.getAuth(id))?.auth.apiKey,
+			);
 
 		case "new_session":
 			return openSession(SessionManager.create(cmd.cwd ?? workspace));

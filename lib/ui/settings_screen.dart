@@ -34,10 +34,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       builder: (context, _) {
         final agent = widget.agent;
         final q = query.toLowerCase();
-        final connected = agent.providers.where((x) => x.configured).toList();
-        final others = agent.providers
-            .where((x) => !x.configured && (q.isEmpty || x.name.toLowerCase().contains(q) || x.id.contains(q)))
-            .toList();
+        final builtIn = agent.providers.where((x) => !x.custom);
+        final connected = builtIn.where((x) => x.configured);
+        final others = builtIn.where(
+          (x) => !x.configured && (q.isEmpty || x.name.toLowerCase().contains(q) || x.id.contains(q)),
+        );
 
         return Scaffold(
           appBar: AppBar(
@@ -50,11 +51,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
           body: ListView(
             padding: const EdgeInsets.only(bottom: 32),
             children: [
+              _Header(
+                'Custom providers',
+                trailing: TextButton.icon(
+                  onPressed: () => _addEndpoint(context),
+                  icon: const Icon(LucideIcons.plus, size: 18),
+                  label: const Text('Add endpoint'),
+                ),
+              ),
+              if (agent.customProviders.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                  child: Text(
+                    'Use your own OpenAI-compatible or Claude (Anthropic Messages) endpoint.',
+                    style: text.bodySmall,
+                  ),
+                ),
+              for (final c in agent.customProviders) _CustomTile(endpoint: c, agent: agent),
               const _Header('Connected'),
               if (connected.isEmpty)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                  child: Text('No providers yet. Pick one below.', style: text.bodySmall),
+                  child: Text('No built-in providers connected.', style: text.bodySmall),
                 ),
               for (final pr in connected) _ProviderTile(provider: pr, agent: agent),
               const _Header('Add provider'),
@@ -69,24 +87,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
               for (final pr in others) _ProviderTile(provider: pr, agent: agent),
-              _Header(
-                'Custom endpoints',
-                trailing: TextButton.icon(
-                  onPressed: () => _addEndpoint(context),
-                  icon: const Icon(LucideIcons.plus, size: 18),
-                  label: const Text('Add'),
-                ),
-              ),
-              if (agent.customProviders.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                  child: Text(
-                    'Point the app at any server that speaks an OpenAI-compatible API: Ollama, LM Studio, '
-                    'vLLM, a proxy or your own gateway.',
-                    style: text.bodySmall,
-                  ),
-                ),
-              for (final c in agent.customProviders) _CustomTile(endpoint: c, agent: agent),
               const _Header('Environment'),
               _InfoRow('pi', agent.info['version']?.toString() ?? '—'),
               _InfoRow('Node.js', agent.info['node']?.toString() ?? '—'),
@@ -124,7 +124,7 @@ class _CustomTile extends StatelessWidget {
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
       leading: BrandTile(id: endpoint.id, size: 38),
       title: Text(endpoint.name, style: Theme.of(context).textTheme.titleSmall),
-      subtitle: Text('${endpoint.modelIds.length} models  ·  ${endpoint.summary}'),
+      subtitle: Text('${endpoint.models.length} models  ·  ${endpoint.summary}'),
       trailing: Icon(LucideIcons.chevronRight, size: 18, color: p.faint),
       onTap: () async {
         final changed = await showCustomProviderSheet(context, agent, provider: endpoint);
@@ -205,22 +205,6 @@ class _ProviderTile extends StatelessWidget {
 
   Future<void> _open(BuildContext context) async {
     final methods = provider.methods;
-    // Our own endpoint is edited (or removed) in its own sheet, not disconnected.
-    if (provider.custom) {
-      CustomProviderInfo? endpoint;
-      for (final c in agent.customProviders) {
-        if (c.id == provider.id) endpoint = c;
-      }
-      endpoint ??= CustomProviderInfo({
-        'id': provider.id,
-        'name': provider.name,
-        'baseUrl': '',
-        'api': 'openai-completions',
-        'models': const [],
-      });
-      await showCustomProviderSheet(context, agent, provider: endpoint);
-      return;
-    }
     if (provider.configured) {
       final disconnect = await showModalBottomSheet<bool>(
         context: context,

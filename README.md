@@ -20,15 +20,15 @@ Write, run, preview and deploy code without a laptop.</p>
 AndroPI puts the [pi coding agent](https://github.com/earendil-works/pi) on Android. The agent runs locally in a
 bundled Node.js runtime. It reads and writes files, runs shell commands in a real Debian or Alpine container,
 searches the web, and ships your project to GitHub Pages, Vercel or your own server. You bring the model:
-Anthropic, OpenAI, Gemini, OpenRouter and the other providers pi supports — or any OpenAI-compatible
-endpoint you run yourself.
+Anthropic, OpenAI, Gemini, OpenRouter and the other providers pi supports — or your own OpenAI- or
+Anthropic-compatible endpoint.
 
 ## Features
 
 - **Chat with a coding agent.** Replies stream in real time, with code blocks, tool calls and a live HTML
   preview that updates while the agent writes the page.
-- **Bring your own endpoint.** Any OpenAI-compatible server — Ollama, LM Studio, vLLM, a proxy or a company
-  gateway — becomes a provider of its own: give it a base URL, fetch its model list, chat through it.
+- **Bring your own endpoint.** Connect a gateway that speaks OpenAI Chat Completions or Anthropic Messages,
+  or a local OpenAI-compatible server such as Ollama, LM Studio or vLLM.
 - **Linux container.** Debian or Alpine through proot, so `apt`, `pip` and `npm` work. It is on by default and is
   the agent's shell.
 - **Projects.** Each chat can use its own folder, or you can open any folder on the phone. The app includes a file
@@ -51,9 +51,23 @@ endpoint you run yourself.
   - Themes and accents, English and Bahasa Indonesia.
 - **Web search that survives DNS blocking.** DNS-over-HTTPS for the agent's network access.
 
+## Custom providers
+
+In **Settings → Models & providers → Add endpoint**, enter a name and choose the protocol your server exposes:
+
+| Protocol | Example base URL | Chat request |
+| --- | --- | --- |
+| OpenAI Chat Completions | `https://gateway.example.com/v1` | `POST /v1/chat/completions` |
+| Anthropic Messages (Claude) | `https://gateway.example.com/anthropic` | `POST /anthropic/v1/messages` |
+| OpenAI Responses | `https://gateway.example.com/v1` | `POST /v1/responses` |
+
+Provide an API key if the server requires one, then tap **Fetch models from the server**, or enter model IDs
+manually (one per line). Save the endpoint and select one of its models from the chat's model picker.
+Use HTTPS when connecting to an endpoint that requires a key.
+
 ## Build
 
-Requirements: Flutter (stable), Node.js 20+, Python 3 with `lief`, the Android SDK/NDK, and an Android 8+ device
+Requirements: Flutter (stable), Node.js 22.19+, Python 3 with `lief`, the Android SDK/NDK, and an Android 8+ device
 (arm64, armv7 or x86_64). The repo's `mise.toml` installs all of it for this checkout only — [mise](https://mise.jdx.dev)
 pins Flutter, JDK 17, the Android command-line tools, Node and Python without touching the machine's global
 environment:
@@ -90,6 +104,10 @@ mise x -- flutter build appbundle --flavor play --release --target-platform andr
 
 Steps 1 and 2 generate files that are not in the repository (`jniLibs/`, `agent.zip`). Run them again after you
 change `tool/` or `agent/`.
+
+GitHub Actions checks Flutter, runs agent tests, and builds the agent bundle on pushes to `main` and on pull
+requests. To run the checks locally with the pinned toolchain: `mise run check`, then
+`cd agent && mise x -- npm ci && mise x -- npm test`.
 
 ## Layout
 

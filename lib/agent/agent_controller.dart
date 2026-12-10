@@ -47,7 +47,7 @@ class AgentController extends ChangeNotifier {
   List<ProviderInfo> providers = const [];
   List<ModelInfo> models = const [];
 
-  /// Endpoints the user defined in models.json (any OpenAI-compatible server).
+  /// Custom endpoints the user defined in models.json.
   List<CustomProviderInfo> customProviders = const [];
   List<CustomApiInfo> customApis = const [];
 
@@ -186,9 +186,19 @@ class AgentController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Asks the endpoint itself for its model list (`GET <baseUrl>/models`).
-  Future<List<Map<String, dynamic>>> discoverModels({required String baseUrl, String apiKey = ''}) async {
-    final list = await client.call<List>('custom_provider_models', {'baseUrl': baseUrl, 'apiKey': apiKey});
+  /// Asks the endpoint for its model list using the selected protocol.
+  Future<List<Map<String, dynamic>>> discoverModels({
+    required String baseUrl,
+    required String api,
+    String apiKey = '',
+    String? providerId,
+  }) async {
+    final list = await client.call<List>('custom_provider_models', {
+      'baseUrl': baseUrl,
+      'api': api,
+      'apiKey': apiKey,
+      'providerId': ?providerId,
+    });
     return list.map((e) => (e as Map).cast<String, dynamic>()).toList();
   }
 
