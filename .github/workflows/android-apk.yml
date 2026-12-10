@@ -17,7 +17,6 @@ jobs:
   build:
     name: Build unsigned APK
     if: github.ref == 'refs/heads/main'
-    # This runner image includes the Android SDK and command-line tools.
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -43,7 +42,10 @@ jobs:
           cache: true
 
       - name: Install Android SDK components
-        run: sdkmanager --install 'platforms;android-36' "build-tools;$ANDROID_BUILD_TOOLS" 'ndk;28.2.13676358'
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          log-accepted-android-sdk-licenses: false
+          packages: 'platform-tools platforms;android-36 build-tools;${{ env.ANDROID_BUILD_TOOLS }} ndk;28.2.13676358'
       - name: Bundle the native runtime
         run: |
           python -m pip install --only-binary=:all: 'lief==0.17.6'
@@ -88,8 +90,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Install APK signing tools
-        run: sdkmanager --install "build-tools;$ANDROID_BUILD_TOOLS"
+      - name: Install pinned APK signing tools from Google
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/build-tools.zip"
+          curl --fail --silent --show-error --location --retry 3 --max-time 120 \
+            https://dl.google.com/android/repository/build-tools_r36_linux.zip --output "$archive"
+          printf '%s  %s\n' 5d9ac77fb6ff43d9da518a337b4fcf8f9097113df531d99ccefe80ef7ce8250b "$archive" | sha256sum -c -
+          unzip -q "$archive" -d "$RUNNER_TEMP/signing-tools"
+          rm -- "$archive"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: andropi-unsigned-apk
@@ -108,7 +118,7 @@ jobs:
           umask 077
           signing_dir=$(mktemp -d "$RUNNER_TEMP/andropi-signing.XXXXXX")
           trap 'rm -rf -- "$signing_dir"' EXIT
-          tools="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS"
+          tools="$RUNNER_TEMP/signing-tools/android-16"
           signed_dir="$RUNNER_TEMP/signed"
           signed_apk="$signed_dir/andropi-full-release.apk"
           mkdir -p "$signed_dir"
