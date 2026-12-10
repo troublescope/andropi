@@ -9,25 +9,21 @@ import { build, transformSync } from "esbuild";
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { smokeTest } from "./smoke.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
 const assets = join(root, "android", "app", "src", "main", "assets");
 const stage = join(root, "build", "agent-stage");
 const out = join(stage, "out");
-const piVersion = JSON.parse(
-	readFileSync(join(here, "node_modules", "@earendil-works", "pi-coding-agent", "package.json"), "utf8"),
-).version;
-
-// 1. Production install of the same pi version into a clean staging dir.
+// 1. Reproduce the locked production dependency tree in a clean staging dir.
 // The app launches host.mjs directly; bin links would dangle after pruning the CLI.
 rmSync(stage, { recursive: true, force: true });
 mkdirSync(stage, { recursive: true });
-writeFileSync(join(stage, "package.json"), JSON.stringify({ name: "andropi-agent", private: true, type: "module" }));
-execSync(`npm install --omit=dev --ignore-scripts --no-bin-links --no-audit --no-fund @earendil-works/pi-coding-agent@${piVersion}`, {
-	cwd: stage,
-	stdio: "inherit",
-});
+for (const file of ["package.json", "package-lock.json"]) cpSync(join(here, file), join(stage, file));
+execSync("npm ci --omit=dev --ignore-scripts --no-bin-links --no-audit --no-fund", { cwd: stage, stdio: "inherit" });
+const piDir = join(stage, "node_modules", "@earendil-works", "pi-coding-agent");
+const { version: piVersion } = JSON.parse(readFileSync(join(piDir, "package.json"), "utf8"));
 
 // 2. Drop what cannot run on Android or is never read at runtime.
 // prebuilds: desktop-only .node clipboard helpers; pi-tui skips them when missing.
@@ -54,7 +50,6 @@ function prune(dir) {
 prune(join(stage, "node_modules"));
 
 // The host imports pi's SDK entry (dist/index.js); the CLI's prebuilt bundle and the docs are never loaded.
-const piDir = join(stage, "node_modules", "@earendil-works", "pi-coding-agent");
 rmSync(join(piDir, "dist", "bundle"), { recursive: true, force: true });
 rmSync(join(piDir, "docs"), { recursive: true, force: true });
 
@@ -106,6 +101,7 @@ cpSync(join(stage, "package.json"), join(out, "package.json"));
 // Skills AndroPI ships with; the host seeds them into <agentDir>/skills.
 cpSync(join(here, "skills"), join(out, "skills"), { recursive: true });
 cpSync(join(stage, "node_modules"), join(out, "node_modules"), { recursive: true });
+smokeTest(out, piVersion);
 
 // 4. Ship as one archive: copying thousands of small files through
 // AssetManager is slow, a single zip streams in one pass. The stamp lets the

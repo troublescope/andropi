@@ -7,7 +7,7 @@ import '../agent/integrations.dart';
 import 'kit.dart';
 import 'theme.dart';
 
-/// DNS-over-HTTPS and the agent's web search.
+/// DNS-over-HTTPS and the agent's web tools.
 class NetworkScreen extends StatefulWidget {
   const NetworkScreen({super.key, required this.agent});
   final AgentController agent;
@@ -24,7 +24,9 @@ class _NetworkScreenState extends State<NetworkScreen> {
   @override
   void initState() {
     super.initState();
-    it.refreshSettings().then((s) => customUrl.text = s.dnsUrl ?? '', onError: (_) {});
+    it.refreshSettings().then((s) {
+      if (mounted) customUrl.text = s.dnsUrl ?? '';
+    }, onError: (_) {});
   }
 
   @override
@@ -144,7 +146,7 @@ class _NetworkScreenState extends State<NetworkScreen> {
                                 Text('Built in, no key needed', style: text.titleSmall),
                                 const SizedBox(height: 2),
                                 Text(
-                                  'The agent has web_search and web_fetch tools (DuckDuckGo, then Brave).',
+                                  'The agent searches DuckDuckGo, then Brave when no API key is configured.',
                                   style: text.bodySmall,
                                 ),
                               ],
@@ -172,6 +174,22 @@ class _NetworkScreenState extends State<NetworkScreen> {
                       saved: s.hasTavilyKey,
                       onSave: (v) => _save({'tavilyKey': v}, done: v.isEmpty ? 'Key removed' : 'Tavily key saved'),
                       onLink: () => widget.agent.client.openUrl('https://app.tavily.com'),
+                    ),
+                    const SectionLabel('Web fetch'),
+                    Text(
+                      'Add a Firecrawl key to read public pages as Markdown. Eligible page URLs are sent to '
+                      'Firecrawl and may use credits. URLs with query parameters and common raw files are '
+                      'fetched directly. If Firecrawl fails, the agent tries a direct fetch.',
+                      style: text.bodySmall,
+                    ),
+                    const SizedBox(height: 10),
+                    _KeyField(
+                      icon: LucideIcons.flame,
+                      color: const Color(0xFFF97316),
+                      title: 'Firecrawl',
+                      saved: s.hasFirecrawlKey,
+                      onSave: (v) => _save({'firecrawlKey': v}, done: v.isEmpty ? 'Key removed' : 'Firecrawl key saved'),
+                      onLink: () => widget.agent.client.openUrl('https://www.firecrawl.dev/app/api-keys'),
                     ),
                   ],
                 ),
@@ -289,7 +307,7 @@ class _KeyFieldState extends State<_KeyField> {
                     obscureText: true,
                     autocorrect: false,
                     enableSuggestions: false,
-                    decoration: const InputDecoration(hintText: 'API key'),
+                    decoration: InputDecoration(hintText: 'API key', labelText: '${widget.title} API key'),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -297,7 +315,7 @@ class _KeyFieldState extends State<_KeyField> {
                   onPressed: () async {
                     if (key.text.trim().isEmpty) return;
                     await widget.onSave(key.text.trim());
-                    key.clear();
+                    if (mounted) key.clear();
                   },
                   child: const Text('Save'),
                 ),

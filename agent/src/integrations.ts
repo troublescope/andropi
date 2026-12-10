@@ -35,6 +35,7 @@ export interface AppSettings {
 	dnsUrl?: string;
 	braveKey?: string;
 	tavilyKey?: string;
+	firecrawlKey?: string;
 	/** Agent shell in the Linux container; unset means on whenever it is installed. */
 	containerShell?: boolean;
 	/** When the agent must ask before acting (see guard.ts). */
@@ -99,12 +100,13 @@ export class Integrations {
 
 	/** Keys are write-only from the app's point of view: it only learns whether one is set. */
 	publicSettings() {
-		const { dns, dnsUrl, braveKey, tavilyKey, approvalMode, fallbackModels, dailyBudget } = this.settings;
+		const { dns, dnsUrl, braveKey, tavilyKey, firecrawlKey, approvalMode, fallbackModels, dailyBudget } = this.settings;
 		return {
 			dns,
 			dnsUrl: dnsUrl ?? null,
 			braveKey: !!braveKey,
 			tavilyKey: !!tavilyKey,
+			firecrawlKey: !!firecrawlKey,
 			approvalMode: approvalMode ?? "ask_risky",
 			fallbackModels: fallbackModels ?? [],
 			dailyBudget: dailyBudget ?? 0,
@@ -128,8 +130,9 @@ export class Integrations {
 		configureDns(s.dns, s.dnsUrl);
 	}
 
-	searchKeys() {
-		return { brave: this.settings.braveKey, tavily: this.settings.tavilyKey };
+	webKeys() {
+		const { braveKey, tavilyKey, firecrawlKey } = this.settings;
+		return { brave: braveKey, tavily: tavilyKey, firecrawl: firecrawlKey };
 	}
 
 	private save() {

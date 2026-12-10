@@ -22,7 +22,7 @@
 
 <main class="narrow doc">
   <h1>Privacy Policy</h1>
-  <p class="updated">Effective 29 September 2026 · App: AndroPI (com.imtaqin.andropi)</p>
+  <p class="updated">Effective 10 December 2026 · App: AndroPI (com.imtaqin.andropi)</p>
   <nav class="lang" aria-label="Language">
     <a href="#english" aria-current="true">English</a>
     <a href="#indonesia">Bahasa Indonesia</a>
@@ -46,7 +46,7 @@
       <li>Chats and agent sessions, settings, skills, prompt templates, schedules and task history.</li>
       <li>Project files in the AndroPI workspace, or in folders on your phone that you choose to open.</li>
       <li>The Linux container (Debian or Alpine) and anything installed in it.</li>
-      <li>Credentials you add: AI provider API keys or sign-ins, GitHub and Vercel tokens, SSH keys and server details, MCP server settings and search API keys. These are encrypted with AES-256-GCM using a key held by the Android Keystore.</li>
+      <li>Credentials you add: AI provider API keys or sign-ins, GitHub and Vercel tokens, SSH keys and server details, MCP server settings and web tool API keys. These are encrypted with AES-256-GCM using a key held by the Android Keystore.</li>
     </ul>
     <p>A backup file is created only when you ask for one, and it is saved where you choose. It can contain your chats, settings and credentials, so keep it somewhere safe.</p>
 
@@ -61,6 +61,7 @@
           <tr><td>Vercel</td><td>When you connect Vercel and deploy</td><td>Your token and the project files you deploy.</td></tr>
           <tr><td>Your SSH servers</td><td>When you connect or deploy over SSH</td><td>Your SSH key authentication and the files or commands you send.</td></tr>
           <tr><td>Web search (DuckDuckGo, Brave Search, or Tavily/Brave API if you add a key) and websites</td><td>When the agent searches or reads a web page</td><td>The search query or page address the agent requests.</td></tr>
+          <tr><td>Firecrawl (if you add its API key)</td><td>When the agent uses web_fetch on an eligible public page</td><td>The requested page URL and your Firecrawl API key.</td></tr>
           <tr><td>DNS over HTTPS (Cloudflare by default, Google, or a resolver you set)</td><td>When the app looks up a hostname</td><td>The hostname being looked up. You can switch to your phone's normal DNS in Settings.</td></tr>
           <tr><td>Docker Hub, Linux package mirrors, npm, PyPI</td><td>When you install the container or the agent installs packages</td><td>Standard download requests.</td></tr>
           <tr><td>Skill sources (GitHub, skills.md, agentskills.io)</td><td>When you search or install skills</td><td>Your search terms and download requests.</td></tr>
@@ -101,7 +102,7 @@
   <!-- ============================== INDONESIA ============================== -->
   <section id="indonesia" lang="id">
     <h1 style="margin-top: 72px">Kebijakan Privasi</h1>
-    <p class="updated">Berlaku 29 September 2026 · Aplikasi: AndroPI (com.imtaqin.andropi)</p>
+    <p class="updated">Berlaku 10 Desember 2026 · Aplikasi: AndroPI (com.imtaqin.andropi)</p>
 
     <div class="summary">
       <p><strong>Singkatnya:</strong> AndroPI berjalan di HP kamu dan tidak punya server sendiri. Developer tidak mengumpulkan, menerima, menjual, atau membagikan data kamu. Tidak ada iklan, analitik, pelacak, atau pelaporan crash. Data hanya keluar dari HP kamu saat kamu menghubungkan layanan (penyedia AI, GitHub, Vercel, server kamu sendiri) atau meminta agent memakai internet, dan data itu langsung dikirim ke layanan tersebut.</p>
@@ -119,7 +120,7 @@
       <li>Chat dan sesi agent, pengaturan, skill, template prompt, jadwal, dan riwayat tugas.</li>
       <li>File project di workspace AndroPI, atau di folder HP yang kamu pilih untuk dibuka.</li>
       <li>Container Linux (Debian atau Alpine) dan semua yang terpasang di dalamnya.</li>
-      <li>Kredensial yang kamu tambahkan: API key atau login penyedia AI, token GitHub dan Vercel, kunci SSH dan detail server, pengaturan server MCP, dan API key pencarian. Semuanya dienkripsi dengan AES-256-GCM memakai kunci yang disimpan di Android Keystore.</li>
+      <li>Kredensial yang kamu tambahkan: API key atau login penyedia AI, token GitHub dan Vercel, kunci SSH dan detail server, pengaturan server MCP, dan API key tool web. Semuanya dienkripsi dengan AES-256-GCM memakai kunci yang disimpan di Android Keystore.</li>
     </ul>
     <p>File backup hanya dibuat kalau kamu memintanya, dan disimpan di tempat yang kamu pilih. File ini bisa berisi chat, pengaturan, dan kredensial kamu, jadi simpan di tempat yang aman.</p>
 
@@ -134,6 +135,7 @@
           <tr><td>Vercel</td><td>Saat kamu menghubungkan Vercel dan deploy</td><td>Token kamu dan file project yang kamu deploy.</td></tr>
           <tr><td>Server SSH kamu</td><td>Saat kamu terhubung atau deploy lewat SSH</td><td>Autentikasi kunci SSH kamu dan file atau perintah yang kamu kirim.</td></tr>
           <tr><td>Pencarian web (DuckDuckGo, Brave Search, atau API Tavily/Brave jika kamu menambahkan key) dan situs web</td><td>Saat agent mencari atau membaca halaman web</td><td>Kata kunci pencarian atau alamat halaman yang diminta agent.</td></tr>
+          <tr><td>Firecrawl (jika kamu menambahkan API key-nya)</td><td>Saat agent memakai web_fetch untuk halaman publik yang memenuhi syarat</td><td>Alamat halaman yang diminta dan API key Firecrawl kamu.</td></tr>
           <tr><td>DNS over HTTPS (Cloudflare secara default, Google, atau resolver pilihan kamu)</td><td>Saat aplikasi mencari alamat sebuah hostname</td><td>Hostname yang dicari. Kamu bisa beralih ke DNS bawaan HP di Pengaturan.</td></tr>
           <tr><td>Docker Hub, mirror paket Linux, npm, PyPI</td><td>Saat kamu memasang container atau agent memasang paket</td><td>Permintaan unduhan biasa.</td></tr>
           <tr><td>Sumber skill (GitHub, skills.md, agentskills.io)</td><td>Saat kamu mencari atau memasang skill</td><td>Kata kunci pencarian dan permintaan unduhan.</td></tr>

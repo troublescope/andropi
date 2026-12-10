@@ -158,7 +158,7 @@ async function buildSession(sessionManager: SessionManager, opts: { interactive:
 		sessionManager,
 		resourceLoader,
 		tools: [...TOOLS, ...mcpTools.map((t) => t.name)],
-		customTools: [...webTools(() => integrations.searchKeys()), ...mcpTools] as any,
+		customTools: [...webTools(() => integrations.webKeys()), ...mcpTools] as any,
 	});
 	// Some models send "None" or numbers-as-strings for tool arguments.
 	installLenientTools(result.session.agent);
@@ -869,7 +869,8 @@ async function main() {
 
 	// Starter skills and MCP connections come up in the background; the chat
 	// session is rebuilt afterwards (when idle) so it sees them.
-	void Promise.allSettled([skills.installStarter((line) => log("skills:", line)), mcp.connectAll()]).then(() => {
+	const starter = process.env.PI_OFFLINE === "1" ? undefined : skills.installStarter((line) => log("skills:", line));
+	void Promise.allSettled([starter, mcp.connectAll()]).then(() => {
 		if (session && !session.isStreaming) return reopenSession().catch(() => {});
 	});
 

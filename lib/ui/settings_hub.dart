@@ -225,7 +225,7 @@ class _SettingsHubState extends State<SettingsHub> {
                     icon: LucideIcons.globe,
                     color: const Color(0xFF06B6D4),
                     title: tr('Web & DNS'),
-                    subtitle: '$dnsLabel · web search for the agent',
+                    subtitle: '$dnsLabel · web search and fetch',
                     onTap: () => _open(NetworkScreen(agent: agent)),
                   ),
                 ],

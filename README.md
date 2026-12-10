@@ -65,6 +65,14 @@ Provide an API key if the server requires one, then tap **Fetch models from the 
 manually (one per line). Save the endpoint and select one of its models from the chat's model picker.
 Use HTTPS when connecting to an endpoint that requires a key.
 
+## Firecrawl for web fetch
+
+In **Settings → Web & DNS → Web fetch**, save a [Firecrawl API key](https://www.firecrawl.dev/app/api-keys).
+`web_fetch` then uses Firecrawl to return Markdown for eligible public page URLs. Those URLs are sent to
+Firecrawl and may consume credits. Requests with query parameters, IP addresses, common local hostnames,
+or common raw-file paths go directly to the site. If Firecrawl fails, the agent tries a direct fetch.
+Remove the key to use direct fetch only. This does not change `web_search` or its Brave and Tavily settings.
+
 ## Build
 
 Requirements: Flutter (stable), Node.js 22.19+, Python 3 with `lief`, the Android SDK/NDK, and an Android 8+ device
@@ -92,7 +100,7 @@ $env:PATH = "$PWD\bin;$env:PATH"
 mise x -- python tool/bundle_runtime.py
 
 # 2. The agent host (TypeScript), bundled into android/app/src/main/assets/agent.zip
-cd agent && mise x -- npm install && mise x -- node build.mjs && cd ..
+cd agent && mise x -- npm ci && mise x -- node build.mjs && cd ..
 
 # 3. The app. Two flavors:
 #    full: GitHub builds, with "All files access" so projects can live in any folder on the phone
@@ -126,8 +134,27 @@ Maintainers configure an `android-signing` GitHub environment restricted to `mai
 secrets `ANDROPI_KEYSTORE_BASE64` (a base64-encoded PKCS#12 keystore with alias `andropi-release`) and
 `ANDROPI_KEYSTORE_PASSWORD` (the store and key password), plus the environment variable
 `ANDROPI_SIGNER_SHA256` (the lowercase SHA-256 digest of the signing certificate in DER format).
-Keep a protected backup of the same signing key for future updates. APKs signed with a different key
-cannot update an existing installation of this app.
+Keep a protected backup of the same signing key. To update on Android, install the new universal APK over the
+previous one **without uninstalling**. It must have the same application ID and signer and a newer Android
+version code (the number after `+` in `pubspec.yaml`). An APK from this fork cannot update an upstream or Play
+installation signed with a different key. The workflow delivers an Actions artifact, not an auto-update or a
+publication to GitHub Releases or Google Play.
+
+### Updating the embedded Pi
+
+Pi is bundled in the APK; updating a separate Termux/npm installation does not change it. From the checkout:
+
+```bash
+cd agent
+mise x -- npm install --save-exact @earendil-works/pi-coding-agent@latest
+mise x -- npm test
+mise x -- node build.mjs
+```
+
+The bundle uses `package-lock.json` and boots the packaged host before creating `agent.zip`. Review the Pi
+release notes and both npm manifest changes, then bump the app version and version code in `pubspec.yaml`.
+After CI passes on `main`, dispatch **Signed Android APK** with the same signing environment. On first launch
+after installation, the app replaces its bundled agent while keeping sessions, settings and workspaces.
 
 ## Layout
 

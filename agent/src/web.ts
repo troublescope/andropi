@@ -4,8 +4,10 @@
  *
  * Search works without a key (DuckDuckGo, DuckDuckGo Lite, then Brave, scraped
  * from their HTML pages). A Brave Search or Tavily key, when configured, is used first.
+ * Firecrawl is an optional Markdown backend for fetching public pages.
  */
 
+import { isIP } from "node:net";
 import { Type } from "typebox";
 
 const UA =
@@ -17,9 +19,10 @@ export interface SearchResult {
 	snippet: string;
 }
 
-export interface SearchKeys {
+export interface WebKeys {
 	brave?: string;
 	tavily?: string;
+	firecrawl?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -125,7 +128,7 @@ async function braveHtmlSearch(q: string, n: number, signal?: AbortSignal): Prom
 	return out;
 }
 
-export async function webSearch(q: string, n: number, keys: SearchKeys, signal?: AbortSignal) {
+export async function webSearch(q: string, n: number, keys: WebKeys, signal?: AbortSignal) {
 	const attempts: [string, () => Promise<SearchResult[]>][] = [];
 	if (keys.brave) attempts.push(["brave", () => braveSearch(q, n, keys.brave!, signal)]);
 	if (keys.tavily) attempts.push(["tavily", () => tavilySearch(q, n, keys.tavily!, signal)]);
@@ -149,9 +152,73 @@ export async function webSearch(q: string, n: number, keys: SearchKeys, signal?:
 // ---------------------------------------------------------------------------
 // Fetch
 
-export async function webFetch(url: string, signal?: AbortSignal) {
-	if (!/^https?:\/\//i.test(url)) url = `https://${url}`;
-	const res = await fetch(url, {
+const FIRECRAWL_URL = "https://api.firecrawl.dev/v2/scrape";
+const SCRAPE_TIMEOUT_MS = 15_000;
+
+function canScrape(url: URL) {
+	const host = url.hostname.replace(/\.$/, "");
+	// Don't send query-bearing URLs (which may contain credentials), obvious
+	// local addresses, or common raw files to a third-party scraper.
+	return !url.search && !url.port && host.includes(".") && !isIP(host)
+		&& !/\.(?:localhost|local|localdomain|internal|lan|home|home\.arpa|test|invalid|example)$/.test(host)
+		&& host !== "raw.githubusercontent.com"
+		&& !/\.(?:md|txt|jsonl?|ya?ml|toml|xml|csv|css|[cm]?[jt]sx?)$/i.test(url.pathname);
+}
+
+async function scrape(url: URL, key: string, signal?: AbortSignal) {
+	const timeout = AbortSignal.timeout(SCRAPE_TIMEOUT_MS + 5_000);
+	const res = await fetch(FIRECRAWL_URL, {
+		method: "POST",
+		headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+		body: JSON.stringify({
+			url: `${url.origin}${url.pathname}`,
+			formats: ["markdown"],
+			onlyMainContent: true,
+			storeInCache: false,
+			timeout: SCRAPE_TIMEOUT_MS,
+		}),
+		redirect: "error",
+		signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+	});
+	if (!res.ok) {
+		await res.body?.cancel();
+		throw new Error(`Firecrawl HTTP ${res.status}`);
+	}
+	const body = (await res.json()) as {
+		success?: boolean;
+		data?: { markdown?: string; metadata?: { title?: string; statusCode?: number; url?: string; sourceURL?: string } };
+	};
+	const { markdown, metadata } = body?.data ?? {};
+	const status = metadata?.statusCode ?? 200;
+	if (body?.success !== true || typeof markdown !== "string" || !markdown.trim() || status >= 400) {
+		throw new Error("Firecrawl returned no usable Markdown");
+	}
+	return {
+		url: metadata?.url ?? metadata?.sourceURL ?? url.href,
+		status,
+		contentType: "text/markdown",
+		title: metadata?.title ?? "",
+		text: markdown,
+		backend: "Firecrawl",
+	};
+}
+
+export async function webFetch(input: string, { firecrawl, signal }: { firecrawl?: string; signal?: AbortSignal } = {}) {
+	const rawUrl = input.trim();
+	const url = new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`);
+	if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("Only HTTP(S) URLs can be fetched");
+	if (url.username || url.password) throw new Error("URLs containing credentials are not supported");
+	signal?.throwIfAborted();
+	let backend = "Direct";
+	if (firecrawl && canScrape(url)) {
+		try {
+			return await scrape(url, firecrawl, signal);
+		} catch {
+			signal?.throwIfAborted();
+			backend = "Direct (Firecrawl unavailable)";
+		}
+	}
+	const res = await fetch(url.href, {
 		headers: { "User-Agent": UA, Accept: "text/html,application/xhtml+xml,text/plain,application/json;q=0.9,*/*;q=0.5" },
 		redirect: "follow",
 		signal,
@@ -166,7 +233,7 @@ export async function webFetch(url: string, signal?: AbortSignal) {
 	} else {
 		text = raw;
 	}
-	return { url: res.url, status: res.status, contentType: type, title, text };
+	return { url: res.url || url.href, status: res.status, contentType: type, title, text, backend };
 }
 
 /** Readable text with light markdown: headings, lists, links and code kept. */
@@ -223,7 +290,7 @@ function decodeEntities(s: string) {
 
 const text = (t: string) => ({ content: [{ type: "text" as const, text: t }], details: undefined });
 
-export function webTools(keys: () => SearchKeys) {
+export function webTools(keys: () => WebKeys) {
 	return [
 		{
 			name: "web_search",
@@ -262,13 +329,13 @@ export function webTools(keys: () => SearchKeys) {
 				maxChars: Type.Optional(Type.Number({ description: "Characters to return (default 20000)" })),
 			}),
 			async execute(_id: string, params: { url: string; offset?: number; maxChars?: number }, signal?: AbortSignal) {
-				const page = await webFetch(params.url, signal);
+				const page = await webFetch(params.url, { firecrawl: keys().firecrawl, signal });
 				const offset = Math.max(params.offset ?? 0, 0);
 				const max = Math.min(Math.max(params.maxChars ?? 20000, 1000), 60000);
 				const chunk = page.text.slice(offset, offset + max);
 				const more = offset + max < page.text.length;
 				const head = [
-					`URL: ${page.url} (HTTP ${page.status})`,
+					`URL: ${page.url} (HTTP ${page.status}; ${page.backend})`,
 					page.title ? `Title: ${page.title}` : null,
 					`Showing ${offset}-${offset + chunk.length} of ${page.text.length} characters${more ? `; continue with offset ${offset + chunk.length}` : ""}`,
 				]
