@@ -14,6 +14,7 @@ import 'package:simple_icons/simple_icons.dart';
 
 import 'new_chat_sheet.dart';
 import 'folder_picker.dart';
+import 'history_actions.dart';
 import 'theme.dart';
 
 class SessionsDrawer extends StatefulWidget {
@@ -121,7 +122,7 @@ class _SessionsDrawerState extends State<SessionsDrawer> {
       controller.dispose();
       if (name != null && name.trim().isNotEmpty) await agent.renameSession(s.path, name.trim());
     } else if (action == 'delete') {
-      await agent.deleteSession(s.path);
+      if (await confirmDeleteSession(context, s)) await agent.deleteSession(s.path);
     }
     _reload();
   }

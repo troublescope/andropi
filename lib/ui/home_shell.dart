@@ -975,7 +975,7 @@ class _ChatsTabState extends State<_ChatsTab> {
       controller.dispose();
       if (name != null && name.trim().isNotEmpty) await agent.renameSession(s.path, name.trim());
     } else if (action == 'delete') {
-      await agent.deleteSession(s.path);
+      if (await confirmDeleteSession(context, s)) await agent.deleteSession(s.path);
     }
     _reload();
   }

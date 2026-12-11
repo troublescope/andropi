@@ -10,7 +10,7 @@ import 'theme.dart';
 
 /// Asks before clearing everything. True when the user confirmed; Cancel is
 /// the default action and tapping outside cancels too.
-Future<bool> confirmClearHistory(BuildContext context) async {
+Future<bool> confirmClearHistory(BuildContext context, {int activeTasks = 0}) async {
   final text = Theme.of(context).textTheme;
   final ok = await showDialog<bool>(
     context: context,
@@ -31,6 +31,10 @@ Future<bool> confirmClearHistory(BuildContext context) async {
               ),
               style: text.bodySmall,
             ),
+            if (activeTasks > 0) ...[
+              const SizedBox(height: 8),
+              Text(trArgs('{n} background task(s) still active will be kept.', {'n': activeTasks}), style: text.bodySmall),
+            ],
           ],
         ),
         actions: [
@@ -49,7 +53,8 @@ Future<bool> confirmClearHistory(BuildContext context) async {
 
 /// Confirms, clears, reports, and leaves any open chat for a fresh one.
 Future<void> clearAllHistory(BuildContext context, AgentController agent) async {
-  if (!await confirmClearHistory(context)) return;
+  final active = agent.features.runs.where((r) => r.active).length;
+  if (!await confirmClearHistory(context, activeTasks: active)) return;
   if (!context.mounted) return;
   final messenger = ScaffoldMessenger.of(context);
   final nav = Navigator.of(context, rootNavigator: true);
@@ -84,14 +89,12 @@ Future<void> clearAllHistory(BuildContext context, AgentController agent) async 
     return;
   }
   final errors = (r['errors'] as List? ?? const []).cast<String>();
+  final kept = r['activeRuns'] as int? ?? 0;
+  final headline = errors.isEmpty
+      ? tr('History cleared')
+      : trArgs('History cleared with {n} problem(s): {first}', {'n': errors.length, 'first': errors.first});
   messenger.showSnackBar(
-    SnackBar(
-      content: Text(
-        errors.isEmpty
-            ? tr('History cleared')
-            : trArgs('History cleared with {n} problem(s): {first}', {'n': errors.length, 'first': errors.first}),
-      ),
-    ),
+    SnackBar(content: Text(kept > 0 ? '$headline ${trArgs('{n} running task(s) were kept.', {'n': kept})}' : headline)),
   );
 }
 
