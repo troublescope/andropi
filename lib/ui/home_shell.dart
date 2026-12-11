@@ -140,7 +140,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final tabs = [
       _HomeTab(agent: agent, onSeeAll: () => setState(() => tab = 1), onNewChat: _newChat),
-      _ChatsTab(agent: agent),
+      _ChatsTab(agent: agent, active: tab == 1),
       SkillsScreen(agent: agent, embedded: true),
       _ProjectsTab(agent: agent),
     ];
@@ -471,12 +471,29 @@ class _HomeTab extends StatefulWidget {
 class _HomeTabState extends State<_HomeTab> {
   String category = 'All';
   late Future<List<SessionSummary>> recent = widget.agent.listSessions();
+  SessionListWatch? _watch;
 
   AgentController get agent => widget.agent;
 
-  void _refresh() => setState(() {
-    recent = agent.listSessions();
-  });
+  @override
+  void initState() {
+    super.initState();
+    // Recent follows the open session: new chats, renames, finished turns.
+    _watch = SessionListWatch(agent, () => agent.sessionsSignature, _refresh);
+  }
+
+  @override
+  void dispose() {
+    _watch?.dispose();
+    super.dispose();
+  }
+
+  void _refresh() {
+    if (!mounted) return;
+    setState(() {
+      recent = agent.listSessions();
+    });
+  }
 
   Future<void> _run(_Quick q) async {
     if (q.clone) {
@@ -869,8 +886,11 @@ String _ago(DateTime t) {
 // Chats
 
 class _ChatsTab extends StatefulWidget {
-  const _ChatsTab({required this.agent});
+  const _ChatsTab({required this.agent, required this.active});
   final AgentController agent;
+
+  /// Whether this is the tab on screen; it reloads each time it comes forward.
+  final bool active;
 
   @override
   State<_ChatsTab> createState() => _ChatsTabState();
@@ -879,12 +899,35 @@ class _ChatsTab extends StatefulWidget {
 class _ChatsTabState extends State<_ChatsTab> {
   late Future<List<SessionSummary>> sessions = widget.agent.listSessions();
   String query = '';
+  SessionListWatch? _watch;
 
   AgentController get agent => widget.agent;
 
-  void _reload() => setState(() {
-    sessions = agent.listSessions();
-  });
+  @override
+  void initState() {
+    super.initState();
+    // Fresh on every session change or finished turn, not only on pull.
+    _watch = SessionListWatch(agent, () => agent.sessionsSignature, _reload);
+  }
+
+  @override
+  void didUpdateWidget(_ChatsTab old) {
+    super.didUpdateWidget(old);
+    if (widget.active && !old.active) _reload();
+  }
+
+  @override
+  void dispose() {
+    _watch?.dispose();
+    super.dispose();
+  }
+
+  void _reload() {
+    if (!mounted) return;
+    setState(() {
+      sessions = agent.listSessions();
+    });
+  }
 
   Future<void> _menu(SessionSummary s) async {
     final active = s.id == agent.sessionId;
@@ -983,7 +1026,7 @@ class _ChatsTabState extends State<_ChatsTab> {
                         if (q.isEmpty) const Illustration('chat', height: 200),
                         const SizedBox(height: 12),
                         Text(
-                          q.isEmpty ? 'No chats yet. Tap + to start one.' : 'Nothing matches.',
+                          q.isEmpty ? tr('No chats yet. Tap + to start one.') : tr('Nothing matches.'),
                           style: text.bodySmall,
                         ),
                       ],
@@ -1014,11 +1057,11 @@ class _ChatsTabState extends State<_ChatsTab> {
   static String _bucket(DateTime t) {
     final now = DateTime.now();
     final days = DateTime(now.year, now.month, now.day).difference(DateTime(t.year, t.month, t.day)).inDays;
-    if (days <= 0) return 'Today';
-    if (days == 1) return 'Yesterday';
-    if (days < 7) return 'This week';
-    if (days < 30) return 'This month';
-    return 'Older';
+    if (days <= 0) return tr('Today');
+    if (days == 1) return tr('Yesterday');
+    if (days < 7) return tr('This week');
+    if (days < 30) return tr('This month');
+    return tr('Older');
   }
 }
 

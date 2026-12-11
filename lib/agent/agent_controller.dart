@@ -61,6 +61,10 @@ class AgentController extends ChangeNotifier {
 
   bool get hasModel => model != null;
 
+  /// Moves whenever the session list on disk can have changed: another session
+  /// is open, it was renamed or moved, or a turn started or ended.
+  String get sessionsSignature => '$sessionId|$sessionFile|$sessionName|$cwd|$busy';
+
   // -------------------------------------------------------------------------
   // Lifecycle
 
@@ -504,4 +508,31 @@ class AgentController extends ChangeNotifier {
     browser.dispose();
     super.dispose();
   }
+}
+
+/// Calls [onChanged] once each time [signature] moves, so a session list can
+/// reload when it matters (and stay put while tokens stream). The owner
+/// disposes it; [onChanged] is never called during construction.
+class SessionListWatch {
+  SessionListWatch(this.listenable, this.signature, this.onChanged) {
+    _last = signature();
+    listenable.addListener(_check);
+  }
+
+  final Listenable listenable;
+  final String Function() signature;
+  final VoidCallback onChanged;
+  late String _last;
+
+  /// The signature last seen; exposed for tests.
+  String get last => _last;
+
+  void _check() {
+    final now = signature();
+    if (now == _last) return;
+    _last = now;
+    onChanged();
+  }
+
+  void dispose() => listenable.removeListener(_check);
 }

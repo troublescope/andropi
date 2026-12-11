@@ -230,6 +230,18 @@ const _id = <String, String>{
   'Copy files from your phone into the project': 'Salin file dari HP ke proyek',
   // New chat sheet
   'Quick chat': 'Chat cepat',
+  // Session lists (Chats tab, Home recent, drawer)
+  'Today': 'Hari ini',
+  'Yesterday': 'Kemarin',
+  'This week': 'Minggu ini',
+  'This month': 'Bulan ini',
+  'Previous 7 days': '7 hari terakhir',
+  'Previous 30 days': '30 hari terakhir',
+  'Older': 'Lebih lama',
+  'No chats yet. Tap + to start one.': 'Belum ada chat. Ketuk + untuk memulai.',
+  'Nothing matches.': 'Tidak ada yang cocok.',
+  'Chats you start appear here.': 'Chat yang kamu mulai muncul di sini.',
+  'No chats match "{query}".': 'Tidak ada chat yang cocok dengan "{query}".',
   'No project folder; works in the workspace root': 'Tanpa folder proyek; kerja di root workspace',
   'New project': 'Proyek baru',
   'A fresh folder in the workspace': 'Folder baru di workspace',

@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../agent/agent_controller.dart';
 import '../agent/integrations.dart';
 import '../agent/models.dart';
+import 'i18n.dart';
 import 'accounts_screen.dart';
 import 'repos_screen.dart';
 import 'kit.dart';
@@ -27,6 +28,7 @@ class _SessionsDrawerState extends State<SessionsDrawer> {
   late Future<List<SessionSummary>> sessions = widget.agent.listSessions();
   String query = '';
   bool allProjects = false;
+  SessionListWatch? _watch;
 
   AgentController get agent => widget.agent;
 
@@ -34,11 +36,23 @@ class _SessionsDrawerState extends State<SessionsDrawer> {
   void initState() {
     super.initState();
     agent.integrations.refreshProjects().catchError((_) {});
+    // Rebuilt every time the drawer opens; this keeps it current while it
+    // stays open (a turn ends, a chat is renamed elsewhere).
+    _watch = SessionListWatch(agent, () => agent.sessionsSignature, _reload);
   }
 
-  void _reload() => setState(() {
-    sessions = agent.listSessions();
-  });
+  @override
+  void dispose() {
+    _watch?.dispose();
+    super.dispose();
+  }
+
+  void _reload() {
+    if (!mounted) return;
+    setState(() {
+      sessions = agent.listSessions();
+    });
+  }
 
   void _push(Widget screen) {
     final nav = Navigator.of(context)..pop();
@@ -234,7 +248,9 @@ class _SessionsDrawerState extends State<SessionsDrawer> {
                       child: Padding(
                         padding: const EdgeInsets.all(20),
                         child: Text(
-                          q.isEmpty ? 'Chats you start appear here.' : 'No chats match "$query".',
+                          q.isEmpty
+                              ? tr('Chats you start appear here.')
+                              : trArgs('No chats match "{query}".', {'query': query}),
                           style: text.bodySmall,
                         ),
                       ),
@@ -302,11 +318,11 @@ class _SessionsDrawerState extends State<SessionsDrawer> {
     String bucket(DateTime t) {
       final day = DateTime(t.year, t.month, t.day);
       final days = today.difference(day).inDays;
-      if (days <= 0) return 'Today';
-      if (days == 1) return 'Yesterday';
-      if (days < 7) return 'Previous 7 days';
-      if (days < 30) return 'Previous 30 days';
-      return 'Older';
+      if (days <= 0) return tr('Today');
+      if (days == 1) return tr('Yesterday');
+      if (days < 7) return tr('Previous 7 days');
+      if (days < 30) return tr('Previous 30 days');
+      return tr('Older');
     }
 
     final groups = <String, List<SessionSummary>>{};
