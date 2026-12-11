@@ -53,7 +53,6 @@ function fixture(t) {
 function clear(f, extra = {}) {
 	return clearHistory({
 		sessions: [...f.sessions, { path: f.fresh.path, cwd: f.fresh.cwd }],
-		cwds: [f.workspace],
 		sessionsRoot: f.sessionsRoot,
 		checkpointsRoot: f.checkpointsRoot,
 		keep: f.fresh.path,
@@ -61,20 +60,20 @@ function clear(f, extra = {}) {
 	});
 }
 
-test("removes sessions, screenshots and checkpoints, and nothing else", (t) => {
+test("removes sessions and checkpoints, and nothing else", (t) => {
 	const f = fixture(t);
 	const r = clear(f);
 
-	assert.deepEqual(r, { sessions: 4, screenshots: 3, checkpoints: 2, errors: [] });
+	assert.deepEqual(r, { sessions: 4, checkpoints: 2, errors: [] });
 
 	// Sessions: files gone, empty folders gone, the fresh session kept.
 	for (const s of f.sessions) assert.equal(existsSync(s.path), false, s.path);
 	assert.deepEqual(readdirSync(f.sessionsRoot), [f.fresh.path.split("/").at(-2)]);
 	assert.equal(existsSync(f.fresh.path), true);
 
-	// Screenshots: only `.andropi/browser/` is swept, in each project and the workspace.
-	assert.equal(existsSync(join(f.workspace, ".andropi")), false);
-	assert.equal(existsSync(join(f.projectA, ".andropi")), false);
+	// Nothing under a project folder is touched, screenshots included.
+	assert.equal(existsSync(join(f.workspace, ".andropi", "browser", "screenshot-1.png")), true);
+	assert.equal(existsSync(join(f.projectA, ".andropi", "browser", "screenshot-3.png")), true);
 	assert.equal(existsSync(join(f.projectB, ".andropi", "notes.txt")), true);
 
 	// Checkpoints: the hash-named repos only.
@@ -103,7 +102,6 @@ test("collects errors instead of throwing, and keeps going", (t) => {
 	writeFileSync(outside, "{}");
 	const r = clearHistory({
 		sessions: [{ path: outside, cwd: "" }, { path: join(f.sessionsRoot, "missing", "gone.jsonl"), cwd: f.workspace }, ...f.sessions],
-		cwds: ["relative/dir", "", f.workspace],
 		sessionsRoot: f.sessionsRoot,
 		checkpointsRoot: join(f.agentDir, "andropi", "no-such-checkpoints"),
 	});
@@ -112,11 +110,11 @@ test("collects errors instead of throwing, and keeps going", (t) => {
 	assert.equal(r.errors.length, 1);
 	assert.match(r.errors[0], /session outside .*outside\.jsonl/);
 	assert.equal(existsSync(outside), true);
-	assert.equal(existsSync(join(f.projectA, ".andropi")), false);
+	assert.equal(existsSync(join(f.projectA, ".andropi", "browser", "screenshot-3.png")), true);
 });
 
 test("is safe to run twice", (t) => {
 	const f = fixture(t);
 	clear(f);
-	assert.deepEqual(clear(f), { sessions: 0, screenshots: 0, checkpoints: 0, errors: [] });
+	assert.deepEqual(clear(f), { sessions: 0, checkpoints: 0, errors: [] });
 });
