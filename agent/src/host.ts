@@ -566,8 +566,8 @@ async function handle(cmd: Command): Promise<unknown> {
 			if (cmd.path === s.sessionFile) throw new Error("Switch to another session before deleting this one");
 			unlinkSync(cmd.path);
 			return null;
-		// "Clear all history" (history.ts). Order matters: stop the turn, let go of
-		// the browser, open a fresh session so no deleted file stays open, then
+		// "Clear all history" (history.ts). Order matters: stop the turn,
+		// open a fresh session so no deleted file stays open, then
 		// remove the files. Running background tasks are never touched.
 		case "sessions_clear": {
 			if (s.isStreaming) {
@@ -576,7 +576,6 @@ async function handle(cmd: Command): Promise<unknown> {
 				for (let i = 0; i < 100 && s.isStreaming; i++) await sleep(100);
 				if (s.isStreaming) throw new Error("The agent is still working; try again in a moment");
 			}
-			browserBridge.cancelAll("History cleared");
 			const saved = await SessionManager.listAll();
 			const fresh = await openSession(SessionManager.create(workspace));
 			const cleared = clearHistory({
