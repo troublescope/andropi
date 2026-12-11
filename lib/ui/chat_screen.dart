@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../agent/agent_controller.dart';
 import '../agent/models.dart';
 import '../agent/features.dart';
+import 'browser_preview_screen.dart';
 import 'i18n.dart';
 import 'chat_extras.dart';
 import 'deploy_sheet.dart';
@@ -323,6 +324,8 @@ class _ChatScreenState extends State<ChatScreen> {
         ),
         body: Column(
           children: [
+            if ((agent.integrations.settings?.browserLivePreview ?? false) && agent.browser.currentUrl != null)
+              _LiveBrowserChip(agent: agent),
             Expanded(
               child: Stack(
                 children: [
@@ -425,6 +428,52 @@ class _ChatScreenState extends State<ChatScreen> {
           child: child,
         );
       },
+    );
+  }
+}
+
+/// Slim strip shown while the agent drives the in-app browser, when the
+/// live-preview setting is on. Tap to watch the same page full-screen.
+class _LiveBrowserChip extends StatelessWidget {
+  const _LiveBrowserChip({required this.agent});
+  final AgentController agent;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final url = agent.browser.currentUrl ?? '';
+    final host = Uri.tryParse(url)?.host ?? url;
+    return Material(
+      color: p.raised,
+      child: InkWell(
+        onTap: () => BrowserPreviewScreen.open(context, agent.browser),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
+          child: Row(
+            children: [
+              Container(
+                width: 7,
+                height: 7,
+                decoration: const BoxDecoration(color: Color(0xFF30A46C), shape: BoxShape.circle),
+              ),
+              const SizedBox(width: 8),
+              const Icon(LucideIcons.globe, size: 15),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  host.isEmpty ? tr('Browser') : host,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 13, color: p.text),
+                ),
+              ),
+              Text(tr('Live'), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: p.success)),
+              const SizedBox(width: 2),
+              Icon(LucideIcons.chevronRight, size: 16, color: p.faint),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

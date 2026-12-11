@@ -1,9 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:webview_flutter/webview_flutter.dart';
-import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 import 'theme.dart';
 
@@ -49,7 +48,7 @@ class HtmlPreviewScreen extends StatefulWidget {
 }
 
 class _HtmlPreviewScreenState extends State<HtmlPreviewScreen> {
-  late final WebViewController controller;
+  InAppWebViewController? controller;
   String? loaded;
   Timer? debounce;
   bool loading = true;
@@ -57,22 +56,7 @@ class _HtmlPreviewScreenState extends State<HtmlPreviewScreen> {
   @override
   void initState() {
     super.initState();
-    controller = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(Colors.white)
-      ..setNavigationDelegate(
-        NavigationDelegate(
-          onPageStarted: (_) => setState(() => loading = true),
-          onPageFinished: (_) => setState(() => loading = false),
-        ),
-      );
-    final platform = controller.platform;
-    if (platform is AndroidWebViewController) {
-      // Lets pages the agent wrote load their sibling css/js/images.
-      platform.setAllowFileAccess(true);
-    }
     widget.live?.addListener(_onSourceChanged);
-    _reload();
   }
 
   @override
@@ -88,16 +72,17 @@ class _HtmlPreviewScreenState extends State<HtmlPreviewScreen> {
   }
 
   void _reload({bool force = false}) {
+    final c = controller;
+    if (c == null) return;
     if (widget.url != null) {
-      controller.loadRequest(Uri.parse(widget.url!));
+      c.loadUrl(urlRequest: URLRequest(url: WebUri(widget.url!)));
       return;
     }
-    if (!mounted) return;
     final html = widget.source();
     if (!force && html == loaded) return;
     loaded = html;
-    final base = widget.baseDir == null ? null : Uri.directory(widget.baseDir!).toString();
-    controller.loadHtmlString(html, baseUrl: base);
+    final base = widget.baseDir == null ? null : WebUri(Uri.directory(widget.baseDir!).toString());
+    c.loadData(data: html, baseUrl: base);
   }
 
   @override
@@ -151,14 +136,28 @@ class _HtmlPreviewScreenState extends State<HtmlPreviewScreen> {
       // Hybrid composition lets Android draw the WebView itself. The default
       // texture mode copies every frame into Flutter, which for animated pages
       // means a buffer lock (and a "lockHardwareCanvas" log line) per frame.
-      body: controller.platform is AndroidWebViewController
-          ? WebViewWidget.fromPlatformCreationParams(
-              params: AndroidWebViewWidgetCreationParams(
-                controller: controller.platform as AndroidWebViewController,
-                displayWithHybridComposition: true,
-              ),
-            )
-          : WebViewWidget(controller: controller),
+      body: ColoredBox(
+        color: Colors.white,
+        child: InAppWebView(
+          initialSettings: InAppWebViewSettings(
+            javaScriptEnabled: true,
+            useHybridComposition: true,
+            // Lets pages the agent wrote load their sibling css/js/images.
+            allowFileAccessFromFileURLs: true,
+            allowUniversalAccessFromFileURLs: true,
+          ),
+          onWebViewCreated: (c) {
+            controller = c;
+            _reload();
+          },
+          onLoadStart: (_, _) {
+            if (mounted) setState(() => loading = true);
+          },
+          onLoadStop: (_, _) {
+            if (mounted) setState(() => loading = false);
+          },
+        ),
+      ),
     );
   }
 }

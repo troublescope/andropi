@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import 'agent_client.dart';
+import 'browser_controller.dart';
 import 'features.dart';
 import 'integrations.dart';
 import 'models.dart';
@@ -19,6 +20,7 @@ class AgentController extends ChangeNotifier {
   final AgentClient client;
   late final integrations = Integrations(client);
   late final features = Features(client);
+  late final browser = BrowserController(() => cwd.isNotEmpty ? cwd : client.paths['workspace'] ?? '');
 
   BootStatus status = BootStatus.starting;
   String? bootError;
@@ -283,6 +285,9 @@ class AgentController extends ChangeNotifier {
     switch (record['type']) {
       case 'event':
         _onEvent((record['event'] as Map).cast<String, dynamic>());
+      case 'browser_request':
+        _onBrowserRequest(record);
+        break;
       case 'auth_prompt' || 'auth_event' || 'auth_dismiss':
         authRecords.add(record);
       case 'notice':
@@ -303,6 +308,26 @@ class AgentController extends ChangeNotifier {
           _setBusy(false);
           notifyListeners();
         }
+    }
+  }
+
+  /// The host's browser_* tools run against the on-screen WebView; the host
+  /// waits for this reply, so always answer, even on failure.
+  Future<void> _onBrowserRequest(Map<String, dynamic> record) async {
+    final id = record['id'];
+    final action = record['action'] as String? ?? '';
+    final params = (record['params'] as Map?)?.cast<String, dynamic>() ?? const <String, dynamic>{};
+    try {
+      final result = await browser.handle(action, params);
+      await client.call('browser_reply', {
+        'requestId': id,
+        'ok': result['ok'] == true,
+        if (result['ok'] == true) 'data': result else 'error': result['error']?.toString() ?? 'Browser error',
+      });
+    } catch (e) {
+      try {
+        await client.call('browser_reply', {'requestId': id, 'ok': false, 'error': e.toString()});
+      } catch (_) {}
     }
   }
 
@@ -332,6 +357,9 @@ class AgentController extends ChangeNotifier {
       case 'tool_execution_end':
         final run = tools.putIfAbsent(e['toolCallId'] as String, () => ToolRun(e['toolCallId'] as String));
         run.output = contentText((e['result'] as Map?)?['content']);
+        final details = (e['result'] as Map?)?['details'] as Map?;
+        final shot = details?['screenshotPath'] as String?;
+        if (shot != null && shot.isNotEmpty) run.screenshotPath = shot;
         run.status = e['isError'] == true ? ToolStatus.failed : ToolStatus.done;
       case 'compaction_start':
         _addNotice('Compacting context…');
@@ -359,6 +387,9 @@ class AgentController extends ChangeNotifier {
         final run = tools.putIfAbsent(m['toolCallId'] as String, () => ToolRun(m['toolCallId'] as String));
         run.output = contentText(m['content']);
         run.status = m['isError'] == true ? ToolStatus.failed : ToolStatus.done;
+        final details = m['details'] as Map?;
+        final shot = details?['screenshotPath'] as String?;
+        if (shot != null && shot.isNotEmpty) run.screenshotPath = shot;
       case 'bashExecution':
         entries.add(NoticeEntry('\$ ${m['command']}\n${m['output']}'));
       case 'compactionSummary':
@@ -428,6 +459,7 @@ class AgentController extends ChangeNotifier {
   }
 
   void _applyState(Map<String, dynamic> s) {
+    final prevSessionFile = sessionFile;
     final m = s['model'];
     model = m == null ? null : ModelInfo((m as Map).cast<String, dynamic>());
     thinkingLevel = s['thinkingLevel'] as String? ?? 'off';
@@ -439,6 +471,10 @@ class AgentController extends ChangeNotifier {
     billingNotice = s['billingNotice'] as String?;
     planMode = s['planMode'] == true;
     approvalMode = s['approvalMode'] as String? ?? approvalMode;
+    // The browser is one page per session: a different session starts fresh.
+    if (prevSessionFile != null && sessionFile != prevSessionFile) {
+      unawaited(browser.disposeBrowser());
+    }
     if (s['isStreaming'] is bool) _setBusy(s['isStreaming'] as bool);
   }
 
@@ -465,6 +501,7 @@ class AgentController extends ChangeNotifier {
   void dispose() {
     _notifyTimer?.cancel();
     authRecords.close();
+    browser.dispose();
     super.dispose();
   }
 }

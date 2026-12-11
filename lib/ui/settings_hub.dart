@@ -6,6 +6,7 @@ import 'package:simple_icons/simple_icons.dart';
 import '../agent/agent_controller.dart';
 import 'accounts_screen.dart';
 import 'backup_screen.dart';
+import 'browser_preview_screen.dart';
 import 'chat_extras.dart';
 import 'container_screen.dart';
 import 'kit.dart';
@@ -34,6 +35,20 @@ class _SettingsHubState extends State<SettingsHub> {
   int? skillCount;
 
   AgentController get agent => widget.agent;
+
+  Future<void> _setBrowserTool(bool on) async {
+    final it = widget.agent.integrations;
+    await it.updateSettings({'browserTool': on});
+    if (!on) await widget.agent.browser.disposeBrowser();
+  }
+
+  Future<void> _setBrowserSkill(bool on) async {
+    await widget.agent.integrations.updateSettings({'browserSkill': on});
+  }
+
+  Future<void> _setBrowserLivePreview(bool on) async {
+    await widget.agent.integrations.updateSettings({'browserLivePreview': on});
+  }
 
   @override
   void initState() {
@@ -278,6 +293,51 @@ class _SettingsHubState extends State<SettingsHub> {
                         : tr('Tokens, cost and a daily limit'),
                     onTap: () => _open(UsageScreen(agent: agent)),
                   ),
+                ],
+              ),
+              SectionLabel(tr('Browser')),
+              SettingsGroup(
+                children: [
+                  SettingsRow(
+                    icon: LucideIcons.globe,
+                    color: const Color(0xFF0EA5E9),
+                    title: tr('Browser tool'),
+                    subtitle: tr('Let the agent open pages and test the UI in the in-app browser'),
+                    trailing: Switch(value: it.settings?.browserTool ?? true, onChanged: _setBrowserTool),
+                    onTap: () => _setBrowserTool(!(it.settings?.browserTool ?? true)),
+                  ),
+                  SettingsRow(
+                    icon: LucideIcons.eye,
+                    color: const Color(0xFF8B5CF6),
+                    title: tr('Show as live preview'),
+                    subtitle: tr('Show the page the agent is driving, live'),
+                    trailing: Switch(
+                      value: it.settings?.browserLivePreview ?? false,
+                      onChanged: (it.settings?.browserTool ?? true) ? _setBrowserLivePreview : null,
+                    ),
+                    onTap: (it.settings?.browserTool ?? true)
+                        ? () => _setBrowserLivePreview(!(it.settings?.browserLivePreview ?? false))
+                        : null,
+                  ),
+                  SettingsRow(
+                    icon: LucideIcons.flaskConical,
+                    color: const Color(0xFF10B981),
+                    title: tr('Browser UI testing skill'),
+                    subtitle: (it.settings?.browserTool ?? true) ? tr('Teaches the agent the browser testing workflow') : tr('Turn on the browser tool first'),
+                    trailing: Switch(
+                      value: it.settings?.browserSkillEffective ?? true,
+                      onChanged: (it.settings?.browserTool ?? true) ? _setBrowserSkill : null,
+                    ),
+                    onTap: (it.settings?.browserTool ?? true) ? () => _setBrowserSkill(!(it.settings?.browserSkill ?? true)) : null,
+                  ),
+                  if (it.settings?.browserTool ?? true)
+                    SettingsRow(
+                      icon: LucideIcons.monitorPlay,
+                      color: const Color(0xFFF97316),
+                      title: tr('View in browser'),
+                      subtitle: agent.browser.currentUrl ?? tr('No page is open yet. Ask the agent to open one with browser_open.'),
+                      onTap: () => BrowserPreviewScreen.open(context, agent.browser),
+                    ),
                 ],
               ),
               SectionLabel(tr('Automation')),
