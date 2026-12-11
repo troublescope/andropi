@@ -9,6 +9,7 @@ import 'backup_screen.dart';
 import 'browser_preview_screen.dart';
 import 'chat_extras.dart';
 import 'container_screen.dart';
+import 'history_actions.dart';
 import 'kit.dart';
 import 'i18n.dart';
 import 'illustration.dart';
@@ -377,6 +378,13 @@ class _SettingsHubState extends State<SettingsHub> {
                     title: tr('Backup & restore'),
                     subtitle: tr('Chats, settings, skills and keys in one file'),
                     onTap: () => _open(BackupScreen(agent: agent)),
+                  ),
+                  SettingsRow(
+                    icon: LucideIcons.trash2,
+                    color: const Color(0xFFE11D48),
+                    title: tr('Clear all history'),
+                    subtitle: tr('All chats in every project, screenshots and checkpoints'),
+                    onTap: () => clearAllHistory(context, agent),
                   ),
                   SettingsRow(
                     icon: LucideIcons.fingerprint,

@@ -15,6 +15,7 @@ import 'chat_extras.dart';
 import 'chat_screen.dart';
 import 'folder_picker.dart';
 import 'kit.dart';
+import 'history_actions.dart';
 import 'illustration.dart';
 import 'mesh.dart';
 import 'new_chat_sheet.dart';
@@ -981,6 +982,7 @@ class _ChatsTabState extends State<_ChatsTab> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final text = Theme.of(context).textTheme;
     final ws = agent.info['workspace'] as String? ?? '';
     return SafeArea(
@@ -1002,7 +1004,30 @@ class _ChatsTabState extends State<_ChatsTab> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 130),
               children: [
-                Text(tr('Chats'), style: text.displaySmall),
+                Row(
+                  children: [
+                    Expanded(child: Text(tr('Chats'), style: text.displaySmall)),
+                    PopupMenuButton<String>(
+                      tooltip: tr('More'),
+                      icon: Icon(LucideIcons.ellipsisVertical, size: 20, color: p.muted),
+                      onSelected: (v) {
+                        if (v == 'clear') clearAllHistory(context, agent);
+                      },
+                      itemBuilder: (_) => [
+                        PopupMenuItem(
+                          value: 'clear',
+                          child: Row(
+                            children: [
+                              Icon(LucideIcons.trash2, size: 18, color: p.danger),
+                              const SizedBox(width: 10),
+                              Text(tr('Clear all history'), style: TextStyle(color: p.danger)),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 16),
                 TextField(
                   onChanged: (v) => setState(() {
