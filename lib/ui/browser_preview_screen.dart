@@ -53,7 +53,8 @@ class _BrowserPreviewScreenState extends State<BrowserPreviewScreen> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final b = widget.browser;
-    final label = widget.title ?? (b.currentUrl != null ? Uri.tryParse(b.currentUrl!)?.host ?? b.currentUrl : tr('Browser'));
+    final url = b.currentUrl;
+    final label = widget.title ?? (url == null ? tr('Browser') : Uri.tryParse(url)?.host ?? url);
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 0,

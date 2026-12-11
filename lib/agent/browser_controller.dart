@@ -1,8 +1,8 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
@@ -63,7 +63,7 @@ class BrowserController extends ChangeNotifier {
   Size get viewportSize => browserViewports[_viewport] ?? browserViewports['mobile']!;
 
   void _log(String level, String message) {
-    consoleLog.add({'level': level, 'message': message, 'time': DateTime.now().toMillisecondsSinceEpoch});
+    consoleLog.add({'level': level, 'message': message, 'time': DateTime.now().millisecondsSinceEpoch});
     if (consoleLog.length > _maxConsole) consoleLog.removeRange(0, consoleLog.length - _maxConsole);
   }
 
@@ -113,7 +113,7 @@ class BrowserController extends ChangeNotifier {
       onConsoleMessage: (_, msg) {
         _log(msg.messageLevel.toString().split('.').last.toLowerCase(), msg.message);
       },
-      initialUserScripts: [
+      initialUserScripts: UnmodifiableListView<UserScript>([
         // JS errors that never reach the console handler still land in the
         // buffer, with source and line.
         UserScript(
@@ -133,7 +133,7 @@ class BrowserController extends ChangeNotifier {
           ''',
           injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
         ),
-      ],
+      ]),
     );
     _headless = headless;
     await headless.run();
@@ -176,14 +176,17 @@ class BrowserController extends ChangeNotifier {
   }
 
   /// Disposes the WebView entirely (session change, tool toggled off).
-  Future<void> disposeBrowser() => _run(() async {
-        await _disposeInstance(clearUrl: true);
-        consoleLog.clear();
-        if (_visible) {
-          _visible = false;
-          notifyListeners();
-        }
-      });
+  Future<void> disposeBrowser() async {
+    await _run(() async {
+      await _disposeInstance(clearUrl: true);
+      consoleLog.clear();
+      if (_visible) {
+        _visible = false;
+        notifyListeners();
+      }
+      return const {'ok': true};
+    });
+  }
 
   @override
   void dispose() {
