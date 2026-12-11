@@ -31,9 +31,7 @@ export function smokeTest(out, piVersion) {
 		const hello = records.find((r) => r.type === "response" && r.id === 1);
 		assert.ok(hello?.ok, hello?.error ?? "The host did not respond to hello");
 		assert.ok(hello.data.tools.includes("web_fetch"), "The host did not register web_fetch");
-		// The browser tools are on by default for the interactive session.
-		assert.ok(hello.data.tools.includes("browser_open"), "The host did not register browser_open");
-		console.log(`smoke test: Pi ${piVersion} answered hello with web_fetch and browser_open enabled`);
+		console.log(`smoke test: Pi ${piVersion} answered hello with web_fetch enabled`);
 	} finally {
 		rmSync(home, { recursive: true, force: true });
 	}

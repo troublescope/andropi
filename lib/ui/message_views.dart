@@ -420,14 +420,8 @@ class _ToolCallViewState extends State<ToolCallView> {
     final status = run?.status;
     final args = b.liveArgs;
     final cwd = widget.cwd ?? '';
-    // A read of a skill's SKILL.md names the skill instead of the file.
-    final skill = skillNameForRead(b.toolName, args);
     // Paths inside the workspace read better relative to it.
-    final summary = skill != null
-        ? trArgs('Skill · {name}', {'name': skill})
-        : cwd.isEmpty
-        ? toolSummary(b.toolName, args)
-        : toolSummary(b.toolName, args).replaceAll('$cwd/', '');
+    final summary = cwd.isEmpty ? toolSummary(b.toolName, args) : toolSummary(b.toolName, args).replaceAll('$cwd/', '');
 
     // Arguments still streaming in: show what the model is writing, live.
     final writing = b.args == null && run == null;
@@ -453,23 +447,11 @@ class _ToolCallViewState extends State<ToolCallView> {
     // showing only their command / path, which already says enough.
     final busyLabel = switch (status) {
       ToolStatus.done || ToolStatus.failed => null,
-      _ =>
-        skill != null
-            ? tr('Loading skill…')
-            : switch (b.toolName) {
-                'bash' => tr('Running command…'),
-                'read' => tr('Reading file…'),
-                'browser_open' => tr('Opening page…'),
-                'browser_screenshot' => tr('Taking screenshot…'),
-                'browser_click' => tr('Clicking…'),
-                'browser_type' => tr('Typing…'),
-                'browser_scroll' => tr('Scrolling…'),
-                'browser_get_dom' => tr('Reading page…'),
-                'browser_eval' => tr('Running JavaScript…'),
-                'browser_console' => tr('Reading console…'),
-                'browser_wait' => tr('Waiting…'),
-                _ => null,
-              },
+      _ => switch (b.toolName) {
+          'bash' => tr('Running command…'),
+          'read' => tr('Reading file…'),
+          _ => null,
+        },
     };
 
     return Container(
@@ -489,7 +471,7 @@ class _ToolCallViewState extends State<ToolCallView> {
                 children: [
                   SizedBox.square(dimension: 16, child: Center(child: indicator)),
                   const SizedBox(width: 10),
-                  Icon(skill != null ? LucideIcons.puzzle : toolIcon(b.toolName), size: 15, color: p.accent),
+                  Icon(toolIcon(b.toolName), size: 15, color: p.accent),
                   const SizedBox(width: 6),
                   Text(
                     b.toolName ?? 'tool',
@@ -551,14 +533,6 @@ class _ToolCallViewState extends State<ToolCallView> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (run?.screenshotPath != null)
-                    _Section(
-                      label: tr('Screenshot'),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: Image.file(File(run!.screenshotPath!), fit: BoxFit.cover),
-                      ),
-                    ),
                   if (b.toolName == 'write' && liveText != null)
                     _Section(
                       label: tr('Content'),
@@ -584,14 +558,6 @@ class _ToolCallViewState extends State<ToolCallView> {
               ),
             ),
           ],
-          if (run?.screenshotPath != null && !open)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: Image.file(File(run!.screenshotPath!), fit: BoxFit.cover),
-              ),
-            ),
         ],
       ),
     );

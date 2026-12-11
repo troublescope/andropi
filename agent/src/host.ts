@@ -26,7 +26,6 @@ import {
 	SettingsManager,
 	VERSION,
 } from "@earendil-works/pi-coding-agent";
-import { BrowserBridge, BROWSER_TOOL_NAMES, browserTools } from "./browser.js";
 import { Checkpoints } from "./checkpoints.js";
 import { Container, type Distro } from "./container.js";
 import { clearHistory } from "./history.js";
@@ -67,7 +66,6 @@ let modelRuntime: ModelRuntime;
 let openRouterCatalog: ReturnType<typeof createOpenRouterCatalog>;
 let settingsManager: SettingsManager;
 let session: AgentSession | undefined;
-let browserBridge: BrowserBridge;
 let integrations: Integrations;
 let container: Container;
 let skills: Skills;
@@ -155,8 +153,6 @@ async function buildSession(sessionManager: SessionManager, opts: { interactive:
 	});
 	await resourceLoader.reload();
 	const mcpTools = mcp.toolDefinitions();
-	// The browser lives in the app's UI; background runs can't drive it.
-	const browserOn = opts.interactive && integrations.settings.browserTool !== false;
 	const result = await createAgentSession({
 		cwd,
 		agentDir,
@@ -164,8 +160,8 @@ async function buildSession(sessionManager: SessionManager, opts: { interactive:
 		settingsManager,
 		sessionManager,
 		resourceLoader,
-		tools: [...TOOLS, ...(browserOn ? BROWSER_TOOL_NAMES : []), ...mcpTools.map((t) => t.name)],
-		customTools: [...webTools(() => integrations.webKeys()), ...(browserOn ? browserTools(browserBridge) : []), ...mcpTools] as any,
+		tools: [...TOOLS, ...mcpTools.map((t) => t.name)],
+		customTools: [...webTools(() => integrations.webKeys()), ...mcpTools] as any,
 	});
 	// Some models send "None" or numbers-as-strings for tool arguments.
 	installLenientTools(result.session.agent);
@@ -178,7 +174,6 @@ let fallbackTried = false;
 async function openSession(sessionManager: SessionManager) {
 	unsubscribe?.();
 	guard.cancelAll();
-	if (browserBridge) browserBridge.cancelAll();
 	session?.dispose();
 	const result = await buildSession(sessionManager, { interactive: true });
 	session = result.session;
@@ -268,7 +263,7 @@ const AGENTS_MARKER = "<!-- andropi:managed (delete this line to keep your own e
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** Keeps the environment notes current, unless the user has taken the file over. */
-function ensureAgentsFile(browserOn: boolean) {
+function ensureAgentsFile() {
 	const path = join(agentDir, "AGENTS.md");
 	if (existsSync(path)) {
 		const current = readFileSync(path, "utf8");
@@ -309,12 +304,7 @@ You are running inside AndroPI, an Android app, on the user's phone.
 - Some actions need the user's approval in the app; if one is declined, ask
   what they want instead rather than retrying.
 - There is no display server; do not try to open GUIs or browsers. The app can
-  preview HTML files you write.${
-		browserOn
-			? `\n- The browser_* tools drive an in-app WebView for testing web pages, including
-  local dev servers (http://127.0.0.1:<port>). Follow the browser-ui-testing skill.`
-			: ""
-	}
+  preview HTML files you write.
 `,
 	);
 }
@@ -830,25 +820,11 @@ async function handle(cmd: Command): Promise<unknown> {
 		case "settings_get":
 			return integrations.publicSettings();
 		case "settings_set": {
-			const patch = cmd.settings ?? {};
-			const hadBrowser = integrations.settings.browserTool !== false;
-			const out = integrations.updateSettings(patch);
+			const out = integrations.updateSettings(cmd.settings ?? {});
 			container.setNameservers(integrations.settings.dns);
 			guard.mode = integrations.settings.approvalMode ?? "ask_risky";
-			// The browser skill follows its toggles (off while the tool is off).
-			const skillOn = integrations.settings.browserTool !== false && integrations.settings.browserSkill !== false;
-			skills.setBuiltinEnabled("browser-ui-testing", skillOn);
-			if (!integrations.settings.browserTool && hadBrowser) browserBridge.cancelAll("Browser tool disabled");
-			// Tool/skill changes only take effect on a rebuilt session.
-			const browserTouched = "browserTool" in patch || "browserSkill" in patch;
-			// The environment notes mention the browser tools only while they exist.
-			if ("browserTool" in patch) ensureAgentsFile(integrations.settings.browserTool !== false);
-			if (browserTouched && !s.isStreaming) await reopenSession().catch(() => {});
 			return out;
 		}
-		case "browser_reply":
-			browserBridge.reply(Number(cmd.requestId), !!cmd.ok, cmd.data, typeof cmd.error === "string" ? cmd.error : undefined);
-			return null;
 
 		// Agent skills (skills.ts). pi rescans them on reload.
 		case "skills_list":
@@ -903,16 +879,14 @@ async function main() {
 	mkdirSync(agentDir, { recursive: true });
 	mkdirSync(workspace, { recursive: true });
 	mkdirSync(stateDir, { recursive: true });
+	ensureAgentsFile();
+
 	// Route every lookup through DNS-over-HTTPS (configurable in settings).
 	installDohLookup();
 	integrations = new Integrations(agentDir, workspace);
-	ensureAgentsFile(integrations.settings.browserTool !== false);
-	browserBridge = new BrowserBridge((r) => send(r));
 	guard.mode = integrations.settings.approvalMode ?? "ask_risky";
 	skills = new Skills(agentDir, join(fileURLToPath(new URL(".", import.meta.url)), "skills"), () => process.env.GITHUB_TOKEN);
 	skills.seed();
-	// Keep the browser skill in step with its settings right away.
-	skills.setBuiltinEnabled("browser-ui-testing", integrations.settings.browserTool !== false && integrations.settings.browserSkill !== false);
 	templates = new Templates(agentDir);
 	templates.seed(join(stateDir, "seeded-templates.json"));
 	checkpoints = new Checkpoints(join(stateDir, "checkpoints"));
@@ -954,7 +928,6 @@ async function main() {
 	});
 	process.stdin.on("end", () => {
 		tunnels.stopAll();
-		browserBridge?.cancelAll("Agent host stopped");
 		runner.dispose();
 		void mcp.dispose();
 		session?.dispose();

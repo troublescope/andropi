@@ -44,12 +44,6 @@ export interface AppSettings {
 	fallbackModels?: { provider: string; model: string }[];
 	/** Daily spend cap in USD; prompts are refused once reached. 0 or unset = none. */
 	dailyBudget?: number;
-	/** In-app browser tools (browser_*); unset means on. See browser.ts. */
-	browserTool?: boolean;
-	/** Show the browser's WebView as a live preview while the agent drives it. */
-	browserLivePreview?: boolean;
-	/** The built-in browser-ui-testing skill; unset means on. Forced off while browserTool is off. */
-	browserSkill?: boolean;
 }
 
 const DEFAULT_SETTINGS: AppSettings = { dns: "cloudflare" };
@@ -106,7 +100,7 @@ export class Integrations {
 
 	/** Keys are write-only from the app's point of view: it only learns whether one is set. */
 	publicSettings() {
-		const { dns, dnsUrl, braveKey, tavilyKey, firecrawlKey, approvalMode, fallbackModels, dailyBudget, browserTool, browserLivePreview, browserSkill } = this.settings;
+		const { dns, dnsUrl, braveKey, tavilyKey, firecrawlKey, approvalMode, fallbackModels, dailyBudget } = this.settings;
 		return {
 			dns,
 			dnsUrl: dnsUrl ?? null,
@@ -116,9 +110,6 @@ export class Integrations {
 			approvalMode: approvalMode ?? "ask_risky",
 			fallbackModels: fallbackModels ?? [],
 			dailyBudget: dailyBudget ?? 0,
-			browserTool: browserTool !== false,
-			browserLivePreview: !!browserLivePreview,
-			browserSkill: browserSkill !== false,
 		};
 	}
 

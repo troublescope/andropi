@@ -135,32 +135,6 @@ export class Skills {
 	}
 
 	/**
-	 * Shows or hides one of the bundled (builtin) skills by removing or
-	 * restoring its seeded copy. A user's own copy under the same name is
-	 * never touched. Used for the browser-ui-testing toggle.
-	 */
-	setBuiltinEnabled(name: string, on: boolean) {
-		const dest = join(this.dir, name);
-		const ours = existsSync(join(dest, ORIGIN_FILE)) && !!readOrigin(dest)?.builtin;
-		if (on) {
-			const src = join(this.bundled, name);
-			if (!existsSync(join(src, "SKILL.md"))) return;
-			if (ours) return;
-			rmSync(dest, { recursive: true, force: true });
-			cpSync(src, dest, { recursive: true });
-			writeOrigin(dest, { source: "AndroPI", installedAt: Date.now(), builtin: true });
-			return;
-		}
-		if (!ours) return;
-		rmSync(dest, { recursive: true, force: true });
-		// Stay removed across restarts: seed() skips names the user deleted.
-		const seeded: string[] = existsSync(this.seededFile) ? JSON.parse(readFileSync(this.seededFile, "utf8")) : [];
-		if (!seeded.includes(name)) seeded.push(name);
-		mkdirSync(dirname(this.seededFile), { recursive: true });
-		writeFileSync(this.seededFile, JSON.stringify(seeded));
-	}
-
-	/**
 	 * Installs from any of:
 	 *   skills.md/<name> or a bare name  -> https://skills.md/api/v1/skills/<name>/skill.md
 	 *   owner/repo[/path] or a github.com URL (repo, tree or blob)

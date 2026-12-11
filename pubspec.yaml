@@ -10,7 +10,6 @@ dependencies:
   file_picker: ^13.1.0
   flutter:
     sdk: flutter
-  flutter_inappwebview: ^6.1.5
   flutter_markdown_plus: ^1.0.12
   flutter_pty: ^0.4.2
   flutter_svg: ^2.3.0
@@ -22,6 +21,8 @@ dependencies:
   re_editor: ^0.10.0
   re_highlight: ^0.0.3
   simple_icons: ^16.23.0
+  webview_flutter: ^4.14.1
+  webview_flutter_android: ^4.14.1
   xterm: ^4.0.0
 
 dev_dependencies:

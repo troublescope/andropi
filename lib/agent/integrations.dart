@@ -116,12 +116,6 @@ class AppSettings {
   List<Map<String, dynamic>> get fallbackModels =>
       (json['fallbackModels'] as List? ?? const []).map((e) => (e as Map).cast<String, dynamic>()).toList();
   double get dailyBudget => (json['dailyBudget'] as num?)?.toDouble() ?? 0;
-  bool get browserTool => json['browserTool'] != false;
-  bool get browserLivePreview => json['browserLivePreview'] == true;
-  bool get browserSkill => json['browserSkill'] != false;
-
-  /// The skill only exists while the browser tool does.
-  bool get browserSkillEffective => browserTool && browserSkill;
 }
 
 /// Accounts, repositories, SSH and deploys, backed by the host's

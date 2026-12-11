@@ -16,34 +16,7 @@ export interface GuardHooks {
 }
 
 /** Tools that change nothing; never need approval and stay on in plan mode. */
-const READ_ONLY = new Set([
-	"read",
-	"grep",
-	"find",
-	"ls",
-	"web_search",
-	"web_fetch",
-	// Reading the page in the in-app browser changes no files. The mutating
-	// browser tools (click/type/scroll/eval) stay out on purpose.
-	"browser_open",
-	"browser_screenshot",
-	"browser_get_dom",
-	"browser_console",
-	"browser_wait",
-]);
-
-/** Every browser_* tool: never triggers the pre-change file checkpoint. */
-const BROWSER = new Set([
-	"browser_open",
-	"browser_screenshot",
-	"browser_click",
-	"browser_type",
-	"browser_scroll",
-	"browser_get_dom",
-	"browser_eval",
-	"browser_console",
-	"browser_wait",
-]);
+const READ_ONLY = new Set(["read", "grep", "find", "ls", "web_search", "web_fetch"]);
 
 /** Commands worth a second look before they run. */
 const RISKY_BASH = [
@@ -145,8 +118,7 @@ export class Guard {
 			}
 
 			// First change in this run: snapshot so the user can undo the whole run.
-			// Browser tools touch no files, so they never trigger it.
-			if (!READ_ONLY.has(event.toolName) && !BROWSER.has(event.toolName) && !this.changedThisRun) {
+			if (!READ_ONLY.has(event.toolName) && !this.changedThisRun) {
 				this.changedThisRun = true;
 				await this.hooks.checkpoint(cwd, "Before the agent's changes").catch(() => {});
 			}

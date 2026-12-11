@@ -175,9 +175,6 @@ class ToolRun {
   final String id;
   ToolStatus status = ToolStatus.running;
   String output = '';
-
-  /// PNG the browser tool saved, shown as a thumbnail in the chat.
-  String? screenshotPath;
 }
 
 String contentText(dynamic content) {
@@ -210,23 +207,9 @@ String toolSummary(String? name, Map<String, dynamic>? args) {
     'read' || 'write' || 'edit' || 'ls' => _shortPath(pick(['path', 'file_path'])),
     'grep' => pick(['pattern']),
     'find' => pick(['pattern', 'path']),
-    'browser_open' => pick(['url']),
-    'browser_click' || 'browser_type' || 'browser_wait' => pick(['selector']),
-    'browser_scroll' => pick(['y']),
-    'browser_get_dom' => pick(['selector']),
-    'browser_eval' => pick(['js'])?.split('\n').first,
     _ => null,
   };
   return (value ?? jsonEncode(args)).split('\n').first;
-}
-
-/// The skill a `read` call is loading when its path is a `SKILL.md` inside a skills folder
-/// (pi's `<agentDir>/skills/<name>/`, a project's `.pi/skills/<name>/`, a package's); else null.
-String? skillNameForRead(String? toolName, Map<String, dynamic>? args) {
-  if (toolName != 'read' || args == null) return null;
-  final path = args['path'] ?? args['file_path'];
-  if (path is! String) return null;
-  return RegExp(r'(?:^|/)skills/([^/]+)/SKILL\.md$').firstMatch(path)?.group(1);
 }
 
 /// Full paths on the phone are long and say little; the file name is what matters. Generic names
