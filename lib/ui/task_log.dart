@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'ci_panel.dart';
+import 'i18n.dart';
 import 'theme.dart';
 
 /// Runs [task] in a bottom sheet that streams its output, then shows either
@@ -149,7 +150,7 @@ class _TaskSheetState<T> extends State<_TaskSheet<T>> {
             const SizedBox(height: 14),
             FilledButton(
               onPressed: running ? null : () => Navigator.of(context).pop(error == null ? result : null),
-              child: Text(running ? 'Working…' : (error == null ? 'Done' : 'Close')),
+              child: Text(running ? tr('Working…') : (error == null ? tr('Done') : tr('Close'))),
             ),
           ],
         ),

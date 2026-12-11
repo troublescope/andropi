@@ -254,13 +254,32 @@ class _ChatScreenState extends State<ChatScreen> {
     }
     try {
       final points = await agent.features.forkPoints();
-      if (userIndex >= points.length) throw 'This message cannot be edited';
+      if (userIndex >= points.length) throw tr('This message cannot be edited');
       final entryId = points[userIndex].entryId;
       final text = action == 'edit' ? await agent.editMessage(entryId) : await agent.forkAt(entryId);
       _prefill(text.isEmpty ? entry.text : text);
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('$e'),
+            action: e is FormatException
+                ? null
+                : SnackBarAction(label: tr('Try again'), onPressed: _retryLast),
+          ),
+        );
+      }
     }
+  }
+
+  /// Resends the last user message after a failed turn. A fresh prompt to
+  /// the same session (no rewind), so attachments are not re-sent.
+  Future<void> _retryLast() async {
+    if (agent.busy) return;
+    final last = agent.entries.whereType<UserEntry>().lastOrNull;
+    if (last == null || last.text.trim().isEmpty) return;
+    followBottom = true;
+    await agent.send(last.text);
   }
 
   Future<void> _connectProvider() async {
@@ -397,8 +416,8 @@ class _ChatScreenState extends State<ChatScreen> {
             e,
             onLongPress: () => _userMenu(e, entries.take(i).whereType<UserEntry>().length),
           ),
-          AssistantEntry() => AssistantMessageView(e, tools: agent.tools, cwd: agent.cwd, live: agent),
-          NoticeEntry() => NoticeView(e),
+          AssistantEntry() => AssistantMessageView(e, tools: agent.tools, cwd: agent.cwd, live: agent, onRetry: _retryLast),
+          NoticeEntry() => NoticeView(e, onRetry: _retryLast),
         };
         final gap = i == 0 ? 0.0 : (e is UserEntry ? 28.0 : 14.0);
         return Padding(

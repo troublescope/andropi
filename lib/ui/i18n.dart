@@ -4,7 +4,34 @@ import 'theme.dart';
 /// missing translation falls back to English instead of showing a placeholder.
 String tr(String en) => Appearance.instance.language == 'id' ? (_id[en] ?? en) : en;
 
+/// Like [tr], with `{name}` placeholders substituted in either language.
+///for action labels that embed a value: exit codes, tool names, errors.
+String trArgs(String en, Map<String, Object?> args) {
+  var s = tr(en);
+  args.forEach((k, v) => s = s.replaceAll('{$k}', v?.toString() ?? ''));
+  return s;
+}
+
 const languages = {'en': 'English', 'id': 'Bahasa Indonesia'};
+
+/// lib/agent keeps its own English defaults (they also go to logs and to the
+/// model), so the UI translates them here on the way out. Anything the server
+/// actually said is left untouched, it is quoted as technical detail.
+String localizeAgentDefault(String raw) {
+  final trimmed = raw.trim();
+  const fixed = {
+    'Compacting context…': 'Compacting context…',
+    'Earlier messages were summarized to save context.': 'Earlier messages were summarized to save context.',
+    'The model returned an error.': 'The model returned an error.',
+    'Unknown error': 'Unknown error',
+    'Agent failed': 'Agent failed',
+  };
+  final key = fixed[trimmed];
+  if (key != null) return tr(key);
+  final exit = RegExp(r'^Agent exited with code (\S+)$').firstMatch(trimmed);
+  if (exit != null) return trArgs('Agent exited with code {code}', {'code': exit.group(1)});
+  return raw;
+}
 
 const _id = <String, String>{
   // Home and navigation
@@ -125,6 +152,42 @@ const _id = <String, String>{
   'Stop': 'Berhenti',
   'Terminal': 'Terminal',
   'Thinking level': 'Level berpikir',
+  'Thinking…': 'Berpikir…',
+  'Running command…': 'Menjalankan perintah…',
+  'Reading file…': 'Membaca file…',
+  'Try again': 'Coba lagi',
+  'Something went wrong': 'Terjadi kesalahan',
+  // Chat migration (existing hardcoded strings, now routed through tr)
+  'Stopped': 'Berhenti',
+  'Thought process': 'Proses berpikir',
+  'preparing…': 'menyiapkan…',
+  'Live': 'Langsung',
+  'Content': 'Konten',
+  'Input': 'Masukan',
+  'Output': 'Keluaran',
+  'Error': 'Kesalahan',
+  // Agent layer defaults (raw English is kept in lib/agent; translated at display)
+  'Compacting context…': 'Memadatkan konteks…',
+  'Earlier messages were summarized to save context.': 'Pesan sebelumnya diringkas untuk menghemat konteks.',
+  'The model returned an error.': 'Model mengembalikan error.',
+  'Unknown error': 'Error tidak diketahui',
+  'Agent failed': 'Agent gagal',
+  'Agent exited with code {code}': 'Agent keluar dengan kode {code}',
+  // Task sheet
+  'Working…': 'Bekerja…',
+  'Done': 'Selesai',
+  'Close': 'Tutup',
+  // Boot screen
+  'The agent could not start': 'Agent tidak bisa dimulai',
+  'Details from the runtime are below.': 'Detail dari runtime ada di bawah.',
+  // Chat extras
+  'Allow {tool}?': 'Izinkan {tool}?',
+  'Public link copied': 'Link publik tersalin',
+  // Chat chrome still hardcoded
+  'Voice input: {error}': 'Masukan suara: {error}',
+  'This message cannot be edited': 'Pesan ini tidak bisa diedit',
+  'Choose model': 'Pilih model',
+  'Plan mode on': 'Mode rencana aktif',
   'View': 'Lihat',
   'Voice': 'Suara',
   'Wait for pi to finish first': 'Tunggu pi selesai dulu',
@@ -172,4 +235,12 @@ const _id = <String, String>{
   'Create and start': 'Buat dan mulai',
   'Each chat can have its own folder to work in.': 'Setiap chat bisa punya folder kerjanya sendiri.',
   'Recent projects': 'Proyek terbaru',
+  // Thinking levels (chat composer)
+  'Off': 'Nonaktif',
+  'Minimal': 'Minimal',
+  'Low': 'Rendah',
+  'Medium': 'Sedang',
+  'High': 'Tinggi',
+  'Max': 'Maksimum',
+  'Starting agent': 'Menjalankan agent',
 };

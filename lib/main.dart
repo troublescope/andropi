@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'agent/agent_client.dart';
 import 'agent/agent_controller.dart';
 import 'ui/app_lock.dart';
+import 'ui/i18n.dart';
 import 'ui/home_shell.dart';
 import 'ui/onboarding.dart';
 import 'ui/kit.dart';
@@ -67,7 +68,7 @@ class _Boot extends StatelessWidget {
             const SizedBox(height: 20),
             SizedBox(width: 120, child: LinearProgressIndicator(minHeight: 2, borderRadius: BorderRadius.circular(2))),
             const SizedBox(height: 14),
-            Text('Starting agent', style: Theme.of(context).textTheme.bodySmall),
+            Text(tr('Starting agent'), style: Theme.of(context).textTheme.bodySmall),
           ],
         ),
       ),
@@ -91,9 +92,9 @@ class _BootFailed extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const SizedBox(height: 32),
-              Text('The agent could not start', style: text.headlineSmall),
+              Text(tr('Something went wrong'), style: text.headlineSmall),
               const SizedBox(height: 8),
-              Text('Details from the runtime are below.', style: text.bodyMedium?.copyWith(color: p.muted)),
+              Text(tr('Details from the runtime are below.'), style: text.bodyMedium?.copyWith(color: p.muted)),
               const SizedBox(height: 20),
               Expanded(
                 child: Container(
@@ -105,14 +106,14 @@ class _BootFailed extends StatelessWidget {
                   ),
                   child: SingleChildScrollView(
                     child: SelectableText(
-                      agent.bootError ?? 'Unknown error',
+                      agent.bootError ?? tr('Unknown error'),
                       style: TextStyle(fontFamily: mono, fontSize: 12, height: 1.5, color: p.text),
                     ),
                   ),
                 ),
               ),
               const SizedBox(height: 16),
-              FilledButton(onPressed: agent.boot, child: const Text('Try again')),
+              FilledButton(onPressed: agent.boot, child: Text(tr('Try again'))),
             ],
           ),
         ),

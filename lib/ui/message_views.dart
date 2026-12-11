@@ -9,6 +9,7 @@ import 'package:markdown/markdown.dart' as md;
 
 import '../agent/models.dart';
 import 'code_view.dart';
+import 'i18n.dart';
 import 'preview_screen.dart';
 import 'kit.dart';
 import 'theme.dart';
@@ -51,9 +52,12 @@ class UserMessageView extends StatelessWidget {
 }
 
 class AssistantMessageView extends StatelessWidget {
-  const AssistantMessageView(this.entry, {super.key, required this.tools, this.cwd, this.live});
+  const AssistantMessageView(this.entry, {super.key, required this.tools, this.cwd, this.live, this.onRetry});
   final AssistantEntry entry;
   final Map<String, ToolRun> tools;
+
+  /// Resends the last user message; shown on the error bubble.
+  final VoidCallback? onRetry;
 
   /// Where relative tool paths resolve, for previews.
   final String? cwd;
@@ -81,9 +85,9 @@ class AssistantMessageView extends StatelessWidget {
       }
     }
     if (entry.streaming && children.isEmpty) children.add(const _Pending());
-    if (entry.error != null) children.add(_ErrorNote(entry.error!));
+    if (entry.error != null) children.add(_ErrorNote(localizeAgentDefault(entry.error!), onRetry: onRetry));
     if (entry.aborted) {
-      children.add(Text('Stopped', style: Theme.of(context).textTheme.labelMedium?.copyWith(color: p.faint)));
+      children.add(Text(tr('Stopped'), style: Theme.of(context).textTheme.labelMedium?.copyWith(color: p.faint)));
     }
     final reply = [
       for (final b in blocks)
@@ -272,7 +276,7 @@ class _CodeBlockBuilder extends MarkdownElementBuilder {
       label: lang.isEmpty ? null : lang,
       language: lang,
       onPreview: previewable
-          ? () => HtmlPreviewScreen.open(navigator.context, title: 'Preview', source: () => text)
+          ? () => HtmlPreviewScreen.open(navigator.context, title: tr('Preview'), source: () => text)
           : null,
     );
   }
@@ -305,7 +309,7 @@ class _ThinkingViewState extends State<ThinkingView> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(widget.live ? 'Thinking' : 'Thought process', style: label),
+                Text(widget.live ? tr('Thinking…') : tr('Thought process'), style: label),
                 const SizedBox(width: 4),
                 AnimatedRotation(
                   turns: open ? 0.25 : 0,
@@ -439,6 +443,17 @@ class _ToolCallViewState extends State<ToolCallView> {
       _ => SizedBox.square(dimension: 12, child: CircularProgressIndicator(strokeWidth: 1.6, color: p.muted)),
     };
 
+    // What a running call is doing, in the user's language. Other tools keep
+    // showing only their command / path, which already says enough.
+    final busyLabel = switch (status) {
+      ToolStatus.done || ToolStatus.failed => null,
+      _ => switch (b.toolName) {
+          'bash' => tr('Running command…'),
+          'read' => tr('Reading file…'),
+          _ => null,
+        },
+    };
+
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(12),
@@ -464,11 +479,22 @@ class _ToolCallViewState extends State<ToolCallView> {
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Text(
-                      writing && summary.isEmpty ? 'preparing…' : summary,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontFamily: mono, fontSize: 12.5, color: p.muted),
+                    child: Row(
+                      children: [
+                        if (busyLabel != null) ...[
+                          Text(busyLabel, style: Theme.of(context).textTheme.labelMedium),
+                          if (summary.isNotEmpty) const SizedBox(width: 8),
+                        ],
+                        if (summary.isNotEmpty || busyLabel == null)
+                          Flexible(
+                            child: Text(
+                              writing && summary.isEmpty ? tr('preparing…') : summary,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontFamily: mono, fontSize: 12.5, color: p.muted),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                   if (previewable)
@@ -481,7 +507,7 @@ class _ToolCallViewState extends State<ToolCallView> {
                         textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
                       ),
                       icon: const Icon(LucideIcons.play, size: 16),
-                      label: Text(writing ? 'Live' : 'Preview'),
+                      label: Text(writing ? tr('Live') : tr('Preview')),
                     ),
                   Icon(open ? LucideIcons.chevronUp : LucideIcons.chevronDown, size: 18, color: p.faint),
                   const SizedBox(width: 4),
@@ -509,12 +535,12 @@ class _ToolCallViewState extends State<ToolCallView> {
                 children: [
                   if (b.toolName == 'write' && liveText != null)
                     _Section(
-                      label: 'Content',
+                      label: tr('Content'),
                       child: CodeBox(text: liveText, label: path?.split('/').last, language: ext, maxHeight: 320),
                     )
                   else
                     _Section(
-                      label: 'Input',
+                      label: tr('Input'),
                       child: CodeBox(
                         text: const JsonEncoder.withIndent('  ').convert(args ?? {}),
                         label: 'json',
@@ -524,7 +550,7 @@ class _ToolCallViewState extends State<ToolCallView> {
                   if (run != null && run.output.isNotEmpty) ...[
                     const SizedBox(height: 10),
                     _Section(
-                      label: status == ToolStatus.failed ? 'Error' : 'Output',
+                      label: status == ToolStatus.failed ? tr('Error') : tr('Output'),
                       child: CodeBox(text: run.output.trimRight(), label: 'output', lineNumbers: false, maxHeight: 320),
                     ),
                   ],
@@ -559,30 +585,69 @@ class _Section extends StatelessWidget {
 }
 
 class NoticeView extends StatelessWidget {
-  const NoticeView(this.entry, {super.key});
+  const NoticeView(this.entry, {super.key, this.onRetry});
   final NoticeEntry entry;
+
+  /// Resends the last user message; shown on error notices.
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
-    if (entry.error) return _ErrorNote(entry.text);
-    return Text(entry.text, style: Theme.of(context).textTheme.bodySmall);
+    if (entry.error) return _ErrorNote(localizeAgentDefault(entry.text), onRetry: onRetry);
+    return Text(localizeAgentDefault(entry.text), style: Theme.of(context).textTheme.bodySmall);
   }
 }
 
+/// A failure the user can act on: one localised line for what went wrong, and
+/// the server's own message underneath as the technical detail.
 class _ErrorNote extends StatelessWidget {
-  const _ErrorNote(this.text);
-  final String text;
+  const _ErrorNote(this.detail, {this.onRetry});
+
+  /// Raw provider / runtime text, with any agent-layer default localised.
+  /// Never translated otherwise, only quoted.
+  final String detail;
+
+  /// Resends the last user message.
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final theme = Theme.of(context).textTheme;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: p.danger.withValues(alpha: 0.4)),
       ),
-      child: SelectableText(text, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: p.danger)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(tr('Something went wrong'), style: theme.bodyMedium?.copyWith(color: p.danger)),
+          if (detail.trim().isNotEmpty) ...[
+            if (detail.trim() != tr('Something went wrong')) const SizedBox(height: 4),
+            SelectableText(
+              detail,
+              style: theme.bodySmall?.copyWith(color: p.muted, height: 1.45),
+            ),
+          ],
+          if (onRetry != null) ...[
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FilledButton.tonalIcon(
+                onPressed: onRetry,
+                icon: const Icon(LucideIcons.rotateCcw, size: 16),
+                label: Text(tr('Try again')),
+                style: FilledButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -616,6 +681,8 @@ class _PendingState extends State<_Pending> with SingleTickerProviderStateMixin 
         builder: (context, _) => Row(
           mainAxisSize: MainAxisSize.min,
           children: [
+            Text(tr('Thinking…'), style: Theme.of(context).textTheme.labelMedium?.copyWith(color: p.muted)),
+            const SizedBox(width: 8),
             for (var i = 0; i < 3; i++)
               Container(
                 width: 6,
