@@ -323,7 +323,7 @@ class _SettingsHubState extends State<SettingsHub> {
                     icon: LucideIcons.trash2,
                     color: const Color(0xFFE11D48),
                     title: tr('Clear all history'),
-                    subtitle: tr('All chats in every project, screenshots and checkpoints'),
+                    subtitle: tr('All chats in every project and checkpoints'),
                     onTap: () => clearAllHistory(context, agent),
                   ),
                   SettingsRow(

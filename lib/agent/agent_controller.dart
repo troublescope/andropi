@@ -131,12 +131,11 @@ class AgentController extends ChangeNotifier {
 
   Future<void> deleteSession(String path) => client.call('delete_session', {'path': path});
 
-  /// "Clear all history": every session in every project and the workspace,
-  /// the browser's screenshots and AndroPI's checkpoints, then a fresh chat.
-  /// The host stops a running turn first; background tasks are not touched.
-  /// Returns the host's summary (counts, `errors`, `activeRuns`).
+  /// "Clear all history": every session in every project and the workspace
+  /// and AndroPI's checkpoints, then a fresh chat. The host stops a running
+  /// turn first; background tasks are not touched. Returns the host's summary
+  /// (counts, `errors`, `activeRuns`).
   Future<Map<String, dynamic>> clearHistory() async {
-    await browser.disposeBrowser();
     final r = await client.call<Map<String, dynamic>>('sessions_clear').timeout(const Duration(seconds: 30));
     _applyState(r);
     await loadHistory();

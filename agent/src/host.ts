@@ -580,7 +580,6 @@ async function handle(cmd: Command): Promise<unknown> {
 			const fresh = await openSession(SessionManager.create(workspace));
 			const cleared = clearHistory({
 				sessions: saved.map((x) => ({ path: x.path, cwd: x.cwd })),
-				cwds: [workspace],
 				sessionsRoot: join(agentDir, "sessions"),
 				checkpointsRoot: join(stateDir, "checkpoints"),
 				keep: session?.sessionFile,

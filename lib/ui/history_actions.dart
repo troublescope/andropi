@@ -26,7 +26,7 @@ Future<bool> confirmClearHistory(BuildContext context, {int activeTasks = 0}) as
             const SizedBox(height: 8),
             Text(
               tr(
-                'Quick chats and chats in every project, browser screenshots and checkpoints are removed. '
+                'Quick chats and chats in every project and checkpoints are removed. '
                 'Settings, API keys, skills and MCP servers are kept.',
               ),
               style: text.bodySmall,
