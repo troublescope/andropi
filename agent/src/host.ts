@@ -26,7 +26,7 @@ import {
 	SettingsManager,
 	VERSION,
 } from "@earendil-works/pi-coding-agent";
-import { type BrowserBridge, BROWSER_TOOL_NAMES, browserTools } from "./browser.js";
+import { BrowserBridge, BROWSER_TOOL_NAMES, browserTools } from "./browser.js";
 import { Checkpoints } from "./checkpoints.js";
 import { Container, type Distro } from "./container.js";
 import { clearHistory } from "./history.js";
