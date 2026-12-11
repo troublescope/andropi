@@ -124,7 +124,6 @@ class CodeBox extends StatelessWidget {
     this.maxHeight,
     this.lineNumbers = true,
     this.followTail = false,
-    this.onPreview,
   });
   final String text;
   final String? label;
@@ -134,7 +133,6 @@ class CodeBox extends StatelessWidget {
 
   /// Keep the newest lines in view while the text is still being written.
   final bool followTail;
-  final VoidCallback? onPreview;
 
   @override
   Widget build(BuildContext context) {
@@ -200,7 +198,6 @@ class CodeBox extends StatelessWidget {
                     style: TextStyle(fontFamily: mono, fontSize: 11.5, color: p.muted),
                   ),
                 ),
-                if (onPreview != null) _HeaderAction(icon: LucideIcons.play, label: 'Preview', onTap: onPreview!),
                 CopyButton(text: text),
                 const SizedBox(width: 4),
               ],
@@ -255,36 +252,6 @@ class _CopyButtonState extends State<CopyButton> {
               const SizedBox(width: 5),
               Text(copied ? 'Copied' : 'Copy', style: TextStyle(fontSize: 11.5, color: color)),
             ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _HeaderAction extends StatelessWidget {
-  const _HeaderAction({required this.icon, required this.label, required this.onTap});
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(6),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 15, color: p.text),
-            const SizedBox(width: 4),
-            Text(
-              label,
-              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500, color: p.text),
-            ),
           ],
         ),
       ),

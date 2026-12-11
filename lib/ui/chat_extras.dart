@@ -15,7 +15,6 @@ import 'editor_screen.dart';
 import 'files_screen.dart';
 import 'git_screen.dart';
 import 'kit.dart';
-import 'preview_screen.dart';
 import 'search_screen.dart';
 import 'tasks_screen.dart';
 import 'theme.dart';
@@ -421,7 +420,7 @@ class _DevServerBannerState extends State<DevServerBanner> {
                         ),
                       ),
                       TextButton(
-                        onPressed: () => HtmlPreviewScreen.openUrl(context, title: 'localhost:${e.key}', url: e.value),
+                        onPressed: () => widget.agent.client.openUrl(e.value),
                         child: Text(tr('Preview')),
                       ),
                       opening.contains(e.key)

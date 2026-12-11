@@ -3,7 +3,6 @@ AndroPI puts a real AI coding agent on your Android phone. Describe what you wan
 WATCH IT CODE IN REAL TIME
 • Replies and code stream in as the agent writes them
 • Every step is visible: files read, commands run, edits made
-• Live HTML preview that updates while the page is being written
 
 A REAL LINUX ON YOUR PHONE
 • Built-in Debian or Alpine container, on by default

@@ -9,7 +9,6 @@ import '../agent/agent_controller.dart';
 import 'db_screen.dart';
 import 'editor_screen.dart';
 import 'illustration.dart';
-import 'preview_screen.dart';
 import 'search_screen.dart';
 import 'theme.dart';
 
@@ -193,8 +192,6 @@ class _FilesScreenState extends State<FilesScreen> {
           builder: (_) => DbScreen(agent: agent, path: e.path),
         ),
       );
-    } else if (_htmlExts.contains(ext)) {
-      await _openHtml(e);
     } else {
       await nav.push(
         MaterialPageRoute(
@@ -203,44 +200,6 @@ class _FilesScreenState extends State<FilesScreen> {
       );
     }
     if (mounted) _load();
-  }
-
-  Future<void> _openHtml(_Entry e) async {
-    final choice = await showModalBottomSheet<String>(
-      context: context,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(LucideIcons.eye),
-              title: const Text('Preview'),
-              onTap: () => Navigator.pop(ctx, 'preview'),
-            ),
-            ListTile(
-              leading: const Icon(LucideIcons.pencil),
-              title: const Text('Edit'),
-              onTap: () => Navigator.pop(ctx, 'edit'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (!mounted || choice == null) return;
-    if (choice == 'preview') {
-      await HtmlPreviewScreen.open(
-        context,
-        title: e.name,
-        source: () => File(e.path).readAsStringSync(),
-        baseDir: _dirName(e.path),
-      );
-    } else {
-      await Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => EditorScreen(agent: agent, path: e.path),
-        ),
-      );
-    }
   }
 
   Future<String?> _prompt({required String title, String initial = '', required String action}) {

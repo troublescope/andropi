@@ -25,8 +25,8 @@ Anthropic-compatible endpoint.
 
 ## Features
 
-- **Chat with a coding agent.** Replies stream in real time, with code blocks, tool calls and a live HTML
-  preview that updates while the agent writes the page.
+- **Chat with a coding agent.** Replies stream in real time, with code blocks and tool calls.
+  Dev server pages open in your browser.
 - **Bring your own endpoint.** Connect a gateway that speaks OpenAI Chat Completions or Anthropic Messages,
   or a local OpenAI-compatible server such as Ollama, LM Studio or vLLM.
 - **Linux container.** Debian or Alpine through proot, so `apt`, `pip` and `npm` work. It is on by default and is

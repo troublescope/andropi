@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -10,7 +9,6 @@ import 'package:markdown/markdown.dart' as md;
 import '../agent/models.dart';
 import 'code_view.dart';
 import 'i18n.dart';
-import 'preview_screen.dart';
 import 'kit.dart';
 import 'theme.dart';
 
@@ -220,7 +218,7 @@ class MarkdownText extends StatelessWidget {
       data: data,
       selectable: true,
       extensionSet: md.ExtensionSet.gitHubFlavored,
-      builders: {'pre': _CodeBlockBuilder(context)},
+      builders: {'pre': _CodeBlockBuilder()},
       onTapLink: (text, href, title) {
         if (href != null) Clipboard.setData(ClipboardData(text: href));
       },
@@ -255,9 +253,6 @@ class MarkdownText extends StatelessWidget {
 
 /// Fenced code: bordered, horizontally scrollable, with language and copy.
 class _CodeBlockBuilder extends MarkdownElementBuilder {
-  _CodeBlockBuilder(this.context);
-  final BuildContext context;
-
   @override
   Widget? visitElementAfterWithContext(
     BuildContext context,
@@ -268,17 +263,7 @@ class _CodeBlockBuilder extends MarkdownElementBuilder {
     final codeEl = element.children?.whereType<md.Element>().firstOrNull;
     final text = (codeEl?.textContent ?? element.textContent).replaceFirst(RegExp(r'\n$'), '');
     final lang = (codeEl?.attributes['class'] ?? '').replaceFirst('language-', '');
-    final previewable = const {'html', 'htm', 'svg'}.contains(lang.toLowerCase());
-    // Markdown rebuilds this subtree while streaming; the navigator outlives it.
-    final navigator = Navigator.of(context);
-    return CodeBox(
-      text: text,
-      label: lang.isEmpty ? null : lang,
-      language: lang,
-      onPreview: previewable
-          ? () => HtmlPreviewScreen.open(navigator.context, title: tr('Preview'), source: () => text)
-          : null,
-    );
+    return CodeBox(text: text, label: lang.isEmpty ? null : lang, language: lang);
   }
 }
 
@@ -380,38 +365,6 @@ class _ToolCallViewState extends State<ToolCallView> {
   /// jump). Cards restored from history start folded.
   bool sawLive = false;
 
-  String? _absolute(String? path) {
-    if (path == null || path.isEmpty) return null;
-    if (path.startsWith('/') || (widget.cwd ?? '').isEmpty) return path;
-    return '${widget.cwd}/$path';
-  }
-
-  /// The page as it stands: the file on disk once written, else the content
-  /// streamed so far.
-  String _htmlSource() {
-    final args = widget.block.liveArgs;
-    final file = _absolute(args?['path'] as String?);
-    if (widget.block.args != null && file != null) {
-      try {
-        final f = File(file);
-        if (f.existsSync()) return f.readAsStringSync();
-      } catch (_) {}
-    }
-    return args?['content'] as String? ?? '';
-  }
-
-  void _preview(String path, {required bool writing}) {
-    final file = _absolute(path);
-    HtmlPreviewScreen.open(
-      context,
-      title: path.split('/').last,
-      source: _htmlSource,
-      baseDir: file == null ? null : File(file).parent.path,
-      // Re-render as it streams; a finished file is static.
-      live: writing ? widget.live : null,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
@@ -428,8 +381,6 @@ class _ToolCallViewState extends State<ToolCallView> {
     if (writing) sawLive = true;
     final path = args?['path'] as String?;
     final ext = path != null && path.contains('.') ? path.split('.').last.toLowerCase() : null;
-    final previewable =
-        path != null && (b.toolName == 'write' || b.toolName == 'edit') && const {'html', 'htm', 'svg'}.contains(ext);
     final liveText = switch (b.toolName) {
       'write' => args?['content'],
       'edit' => args?['newText'],
@@ -497,18 +448,6 @@ class _ToolCallViewState extends State<ToolCallView> {
                       ],
                     ),
                   ),
-                  if (previewable)
-                    TextButton.icon(
-                      onPressed: () => _preview(path, writing: writing),
-                      style: TextButton.styleFrom(
-                        foregroundColor: p.text,
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
-                      ),
-                      icon: const Icon(LucideIcons.play, size: 16),
-                      label: Text(writing ? tr('Live') : tr('Preview')),
-                    ),
                   Icon(open ? LucideIcons.chevronUp : LucideIcons.chevronDown, size: 18, color: p.faint),
                   const SizedBox(width: 4),
                 ],

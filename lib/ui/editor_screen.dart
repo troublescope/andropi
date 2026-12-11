@@ -39,7 +39,6 @@ import 'package:re_highlight/re_highlight.dart' show Mode;
 
 import '../agent/agent_controller.dart';
 import 'illustration.dart';
-import 'preview_screen.dart';
 import 'theme.dart';
 
 /// Files bigger than this open read-only: the editor keeps every line in memory and re-highlights on edits.
@@ -77,7 +76,6 @@ class _EditorScreenState extends State<EditorScreen> {
 
   String get _name => widget.path.split('/').last;
   String get _ext => _name.contains('.') ? _name.split('.').last.toLowerCase() : '';
-  bool get _previewable => const {'html', 'htm', 'svg'}.contains(_ext);
 
   @override
   void initState() {
@@ -201,11 +199,6 @@ class _EditorScreenState extends State<EditorScreen> {
     }
   }
 
-  void _preview() {
-    final dir = widget.path.substring(0, widget.path.lastIndexOf('/').clamp(0, widget.path.length));
-    HtmlPreviewScreen.open(context, title: _name, source: () => _controller.text, baseDir: dir);
-  }
-
   Future<void> _copyAll() async {
     await Clipboard.setData(ClipboardData(text: _controller.text));
     if (!mounted) return;
@@ -292,13 +285,9 @@ class _EditorScreenState extends State<EditorScreen> {
                 PopupMenuButton<String>(
                   icon: const Icon(LucideIcons.ellipsisVertical, size: 20),
                   onSelected: (v) {
-                    if (v == 'preview') _preview();
                     if (v == 'copy') _copyAll();
                   },
-                  itemBuilder: (_) => [
-                    if (_previewable) const PopupMenuItem(value: 'preview', child: Text('Preview')),
-                    const PopupMenuItem(value: 'copy', child: Text('Copy all')),
-                  ],
+                  itemBuilder: (_) => [const PopupMenuItem(value: 'copy', child: Text('Copy all'))],
                 ),
               const SizedBox(width: 4),
             ],

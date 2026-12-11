@@ -21,8 +21,6 @@ dependencies:
   re_editor: ^0.10.0
   re_highlight: ^0.0.3
   simple_icons: ^16.23.0
-  webview_flutter: ^4.14.1
-  webview_flutter_android: ^4.14.1
   xterm: ^4.0.0
 
 dev_dependencies:
