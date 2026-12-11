@@ -22,8 +22,12 @@ interface Pending {
 export class BrowserBridge {
 	private nextId = 1;
 	private readonly pending = new Map<number, Pending>();
+	private readonly send: BrowserSend;
 
-	constructor(private readonly send: BrowserSend) {}
+	// Explicit field: Node's type stripping rejects parameter properties.
+	constructor(send: BrowserSend) {
+		this.send = send;
+	}
 
 	/** Asks the app to run one browser action and waits for its reply. */
 	request(action: string, params: Record<string, unknown>, timeoutMs = 45_000): Promise<any> {
